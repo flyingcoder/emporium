@@ -4,7 +4,7 @@ Instructions for AI coding agents (Claude Code, Cursor, and others) working in t
 
 ## What this repo is
 
-Operium is a **personal plugin marketplace** that serves both Claude Code and Cursor.
+Emporium is a **personal plugin marketplace** that serves both Claude Code and Cursor.
 It contains no application code — only plugin manifests and the Markdown/JSON components
 those tools load (skills, commands, agents, rules, hooks, MCP configs).
 
@@ -35,4 +35,4 @@ those tools load (skills, commands, agents, rules, hooks, MCP configs).
 
 ## Commits
 
-Conventional, imperative messages scoped by plugin, e.g. `feat(operium-core): add review-diff command`.
+Conventional, imperative messages scoped by plugin, e.g. `feat(emporium-core): add review-diff command`.

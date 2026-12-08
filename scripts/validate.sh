@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Validate the Operium marketplace for both Claude Code and Cursor.
+# Validate the Emporium marketplace for both Claude Code and Cursor.
 # Checks JSON syntax, manifest/entry name agreement, sources, and component frontmatter.
 set -uo pipefail
 

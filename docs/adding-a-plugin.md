@@ -23,4 +23,4 @@
 ## Releasing a change
 
 Bump `version` in **both** `plugin.json` files. Claude Code users pick up the new version on
-`claude plugin marketplace update operium` (or auto-update); Cursor picks it up on the next sync.
+`claude plugin marketplace update emporium` (or auto-update); Cursor picks it up on the next sync.

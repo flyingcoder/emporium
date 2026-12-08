@@ -1,15 +1,15 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
-  "name": "operium",
-  "description": "Operium — a personal marketplace of Claude Code plugins (skills, commands, agents, hooks, MCP servers).",
+  "name": "emporium",
+  "description": "Emporium — a personal marketplace of Claude Code plugins (skills, commands, agents, hooks, MCP servers).",
   "version": "0.1.0",
   "owner": {
     "name": "flyingcoder"
   },
   "plugins": [
     {
-      "name": "operium-core",
-      "source": "./plugins/operium-core",
+      "name": "emporium-core",
+      "source": "./plugins/emporium-core",
       "description": "Core workflow helpers: plan-then-build skill, /review-diff command, and a code-reviewer agent.",
       "category": "productivity",
       "tags": ["workflow", "review", "planning"]

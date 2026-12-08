@@ -1,4 +1,4 @@
-# Operium
+# Emporium
 
 A personal plugin marketplace that works in both **Claude Code** and **Cursor** from a single repository.
 
@@ -13,7 +13,7 @@ Each plugin lives once under `plugins/` and is listed in two catalogs:
 
 | Plugin | What it does |
 | --- | --- |
-| [`operium-core`](plugins/operium-core) | Plan-then-build skill, `/review-diff` command, code-reviewer agent, baseline rules |
+| [`emporium-core`](plugins/emporium-core) | Plan-then-build skill, `/review-diff` command, code-reviewer agent, baseline rules |
 
 ## Install
 
@@ -21,11 +21,11 @@ Each plugin lives once under `plugins/` and is listed in two catalogs:
 
 ```bash
 # From a local clone
-claude plugin marketplace add /path/to/operium
+claude plugin marketplace add /path/to/emporium
 # …or once pushed to GitHub
 claude plugin marketplace add flyingcoder/emporium
 
-claude plugin install operium-core@operium
+claude plugin install emporium-core@emporium
 ```
 
 Inside a session, `/plugin marketplace add …` and `/plugin` do the same. After editing a plugin locally, run `/reload-plugins`.
@@ -33,7 +33,7 @@ Inside a session, `/plugin marketplace add …` and `/plugin` do the same. After
 ### Cursor
 
 - **Local testing:** copy or symlink a plugin folder into `~/.cursor/plugins/local/`, e.g.
-  `ln -s "$PWD/plugins/operium-core" ~/.cursor/plugins/local/operium-core`, then reload Cursor.
+  `ln -s "$PWD/plugins/emporium-core" ~/.cursor/plugins/local/emporium-core`, then reload Cursor.
 - **Team / shared:** push this repo to GitHub and import it as a team marketplace from the Cursor dashboard; Cursor reads `.cursor-plugin/marketplace.json`.
 
 See [docs/installing.md](docs/installing.md) for details.
@@ -51,7 +51,7 @@ See [docs/adding-a-plugin.md](docs/adding-a-plugin.md) and [docs/compatibility.m
 ## Layout
 
 ```text
-operium/
+emporium/
 ├── .claude-plugin/marketplace.json   # Claude Code catalog
 ├── .cursor-plugin/marketplace.json   # Cursor catalog
 ├── plugins/<name>/                   # one folder per plugin
