@@ -8,6 +8,7 @@
 // Only `valid` runs are evidence. Everything else explains what is missing.
 
 import { extractRefs, relatedPath } from './refs.mjs';
+import { citationMatches } from './classify.mjs';
 
 export const treeId = (t) => (typeof t === 'string' ? t : t && typeof t === 'object' ? t.id ?? null : null);
 export const treeReason = (t) => (t && typeof t === 'object' ? t.reason ?? null : null);
@@ -142,12 +143,7 @@ export const REVIEW_REASONS = {
   CITED_UNOBSERVED: 'the verdict cites commands the reviewer was not observed running successfully',
 };
 
-const looseMatch = (a, b) => {
-  const x = String(a).trim().replace(/\s+/g, ' ');
-  const y = String(b).trim().replace(/\s+/g, ' ');
-  if (x.length < 3 || y.length < 3) return x === y;
-  return x === y || x.includes(y) || y.includes(x);
-};
+const looseMatch = (observed, cited) => citationMatches(observed, cited);
 
 /**
  * Validate a reviewer verdict against the reviewer's own observed events.
@@ -179,7 +175,10 @@ export function assessReview(s, e) {
 
   const cites = (e.cites || []).filter(Boolean);
   if (!cites.length) reasons.push('NO_EVIDENCE_LINES');
-  const unobserved = cites.filter((x) => !cmds.some((c) => c.outcome === 'pass' && looseMatch(c.cmd, x)));
+  // A cited file the reviewer actually Read (host transcript) is observed evidence of reading.
+  const reads = (e.reads || []).map((r) => String(r));
+  const wasRead = (x) => reads.some((r) => r === x || (x.length >= 4 && (r.endsWith(`/${x}`) || r.endsWith(x))));
+  const unobserved = cites.filter((x) => !wasRead(x) && !cmds.some((c) => c.outcome === 'pass' && looseMatch(c.cmd, x)));
   if (unobserved.length) {
     reasons.push('CITED_UNOBSERVED');
     detail.unobserved = unobserved;

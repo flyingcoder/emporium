@@ -177,6 +177,7 @@ export function gitSubcommand(argv) {
 }
 
 const REDIRECT_OUT = /^(>|>>|>\||&>|&>>)$/;
+const SHELL_EXES = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 
 /**
  * Find gated VCS operations in a command line.
@@ -208,6 +209,8 @@ export function commitOps(command, opts = {}) {
     if (c.dynamicCommand) {
       if (/\b(git|commit|push)\b/.test(c.text)) ambiguous.add('dynamic-command');
     }
+    // `sh -c '…'` and `eval …` are wrappers: their inner commands are analysed separately.
+    if (c.exe === 'eval' || (SHELL_EXES.has(c.exe) && c.argv.slice(1).some((x) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(x)))) continue;
     if (NEUTRAL.has(c.exe) || c.exe === 'echo' || c.exe === 'printf') {
       if (c.redirs.some((r) => REDIRECT_OUT.test(r.op) && r.target && r.target !== '/dev/null')) others.push(c.text);
       continue;
@@ -267,6 +270,60 @@ const VERIFICATION_CONFIG = [
 export function isVerificationConfig(path) {
   const p = String(path || '');
   return VERIFICATION_CONFIG.some((re) => re.test(p));
+}
+
+/**
+ * Canonical form for matching a CITED command against an observed one. Agents re-type commands:
+ * they write `\u00a0` for a character the host executed literally, or prefix `cd <dir> &&` that
+ * was not part of the executed call. Canonicalisation (not fuzzy matching): decode \uXXXX / \xXX
+ * escapes, collapse whitespace, strip leading `cd <dir> &&` / `cd <dir>;`.
+ */
+export function citationKey(command) {
+  let s = String(command || '')
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\s+/g, ' ')
+    .trim();
+  for (let i = 0; i < 4; i++) {
+    const m = s.match(/^cd\s+("[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*/);
+    if (!m) break;
+    s = s.slice(m[0].length);
+  }
+  return s;
+}
+
+/**
+ * Does the cited text describe the observed command? Both are canonicalised (citationKey). A
+ * citation may abbreviate what ran — be a contiguous part of it, or elide parts with `...` / `…`
+ * as long as every remaining fragment appears in order — but it may never claim more than ran.
+ */
+export function citationMatches(observed, cited) {
+  const x = citationKey(observed);
+  const y = citationKey(cited);
+  if (x === y) return true;
+  if (y.length < 4) return false;
+  if (x.includes(y)) return true;
+  // An elided citation often re-closes the command differently (`…slugify('x')"` for
+  // `…slugify('x')))"`). A fragment is tried verbatim first; its punctuation-trimmed form is
+  // accepted only if trimming kept >= 80% of it, so trimming can never discard substance
+  // (`slugify('')` must not shrink to `slugify`).
+  const PUNCT = /^[\s"'`()[\]{};]+|[\s"'`()[\]{};]+$/g;
+  const parts = y.split(/\s*(?:\.\.\.|…)\s*/).filter((p) => p.replace(PUNCT, ''));
+  if (parts.length < 2 || parts.join('').length < 8) return false;
+  let at = 0;
+  for (const part of parts) {
+    let i = x.indexOf(part, at);
+    let len = part.length;
+    if (i < 0) {
+      const trimmed = part.replace(PUNCT, '');
+      if (trimmed.length < 0.8 * part.length) return false;
+      i = x.indexOf(trimmed, at);
+      len = trimmed.length;
+    }
+    if (i < 0) return false;
+    at = i + len;
+  }
+  return true;
 }
 
 /** Normalised key used to compare repeated runs of "the same" command. */

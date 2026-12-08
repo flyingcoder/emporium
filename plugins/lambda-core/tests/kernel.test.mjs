@@ -222,3 +222,22 @@ test('regression (live e2e run): prose-wrapped citations match observed commands
   const v = gate(s, 'complete', { report: fake });
   assert.deepEqual(v.missing[0].detail, ['npm run e2e', 'tried some edge cases by hand']);
 });
+
+test('citations may abbreviate what ran, never claim more', () => {
+  const s = fold([edit('src/a.js', 'h1'), run(PROBE, 'probe', 'pass'), run('cd app && npm test', 'test', 'pass')]);
+  assert.equal(gate(s, 'complete', { report: parseReport(`Verified: npm test\nProbe: \`${PROBE}\``) }).decision, 'allow');
+  const v = gate(s, 'complete', { report: parseReport(`Verified: npm test -- --coverage\nProbe: \`${PROBE}\``) });
+  assert.deepEqual(v.missing.map((m) => m.code), ['CITATION_MISMATCH']);
+});
+
+test('regression (live run 5): `;` inside a cited command, and `...` elisions', () => {
+  const probe = `node -e "const {slugify}=require('./src/a'); console.log(JSON.stringify(slugify('  Hello   World  ')))"`;
+  const s = fold([edit('src/a.js', 'h1'), run(probe, 'probe', 'pass'), run('npm test', 'test', 'pass')]);
+  const exact = parseReport(`Verified: \`npm test\` (2 pass)\nProbe: \`${probe}\` printed \`"hello-world"\`\nOpen: none`);
+  assert.equal(exact.probes.length, 1, 'the `;` inside backticks does not split the item');
+  assert.equal(gate(s, 'complete', { report: exact }).decision, 'allow');
+  const elided = parseReport(`Verified: npm test\nProbe: \`node -e "...slugify('  Hello   World  ')"\` printed "hello-world"`);
+  assert.equal(gate(s, 'complete', { report: elided }).decision, 'allow');
+  const invented = parseReport(`Verified: npm test\nProbe: \`node -e "...slugify('')..."\``);
+  assert.deepEqual(gate(s, 'complete', { report: invented }).missing.map((m) => m.code), ['CITATION_MISMATCH']);
+});

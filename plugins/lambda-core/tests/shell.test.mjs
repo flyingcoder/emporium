@@ -160,6 +160,10 @@ test('commit lines that also change content are compound', () => {
   assert.ok(commitOps("sed -i 's/a/b/' src/a.js && git commit -am x").compound.length);
   assert.ok(commitOps('echo hi > src/a.js && git commit -am x').compound.length);
   assert.ok(commitOps('git apply fix.patch && git commit -am x').compound.length);
+  // Regression (live run 2): the shell wrapper itself is not a content-changing command.
+  assert.deepEqual(commitOps('bash -c "git commit -am wip"').compound, []);
+  assert.deepEqual(commitOps('eval "git commit -am wip"').compound, []);
+  assert.ok(commitOps('bash -c "sed -i s/a/b/ x && git commit -am wip"').compound.length);
 });
 
 test('test summary trust: only a lone, attributable runner', () => {

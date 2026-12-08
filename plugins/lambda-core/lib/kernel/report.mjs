@@ -28,6 +28,24 @@ export function citationCandidates(rawItem) {
   return [...new Set([c, lead].filter(Boolean))];
 }
 
+/** Split report items on `;`, but never inside a backtick span (commands contain `;`). */
+export function splitItems(text) {
+  const out = [];
+  let cur = '';
+  let tick = false;
+  for (const ch of String(text)) {
+    if (ch === '`') tick = !tick;
+    if (ch === ';' && !tick) {
+      out.push(cur.trim());
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  out.push(cur.trim());
+  return out.filter(Boolean);
+}
+
 export function parseReport(text) {
   const r = { present: false, verified: [], probes: [], open: [], cannotVerify: null, cites: { verified: [], probes: [] } };
   for (const raw of String(text || '').split(/\r?\n/)) {
@@ -36,7 +54,7 @@ export function parseReport(text) {
     if (!m) continue;
     r.present = true;
     const key = m[1].toLowerCase();
-    const rawItems = m[2].split(/\s*;\s*/).filter((x) => x.trim() && !NONE.test(clean(x)));
+    const rawItems = splitItems(m[2]).filter((x) => x.trim() && !NONE.test(clean(x)));
     const items = rawItems.map(clean);
     if (key === 'verified') {
       r.verified.push(...items);

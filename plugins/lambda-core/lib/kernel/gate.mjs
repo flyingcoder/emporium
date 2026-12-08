@@ -9,7 +9,7 @@
 //   }
 
 import { conditions } from './conditions.mjs';
-import { commandKey } from './classify.mjs';
+import { citationMatches } from './classify.mjs';
 import { snapshotRequired, testFileRelated, treeId, treeReason, verificationStatus } from './evidence.mjs';
 
 export const REPAIRS = {
@@ -57,12 +57,7 @@ const MESSAGES = {
 /** Codes the agent cannot fix by doing more work: the decision becomes `ask` (the user decides). */
 export const USER_RESOLVABLE = new Set(['TAMPER_RISK', 'SNAPSHOT_INCOMPLETE', 'REVIEW_FAILED', 'AMBIGUOUS_COMMIT', 'STATE_INTEGRITY', 'EVALUATION_ERROR']);
 
-const matches = (a, b) => {
-  const x = commandKey(a);
-  const y = commandKey(b);
-  if (x.length < 3 || y.length < 3) return x === y;
-  return x === y || x.includes(y) || y.includes(x);
-};
+const matches = (observed, cited) => citationMatches(observed, cited);
 
 function probeStatus(s) {
   const after = s.lastEditSeq;

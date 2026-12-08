@@ -331,6 +331,37 @@ test('an evidence-backed reviewer passes and its verdict agrees with observed ev
   assert.equal(h.decision(h.commit()), 'allow');
 });
 
+test('regression (live run 4): a genuine reviewer citing with escapes or a cd prefix is not rejected', () => {
+  const { rb, stop, verdicts } = reviewerSetup();
+  const probe = `node -e "const f=require('./src/a.js'); console.log(JSON.stringify(f('Hello\u00a0World')))"`; // literal NBSP executed
+  rb('r1', 'git status && git diff HEAD', { stdout: 'diff' });
+  rb('r1', 'cat src/a.js', { stdout: '' });
+  rb('r1', 'npm test', { stdout: TAP(3) });
+  rb('r1', probe, {});
+  const cited = `cd /some/repo && node -e "const f=require('./src/a.js'); console.log(JSON.stringify(f('Hello\\u00a0World')))"`; // typed escape + cd
+  stop('r1', `Verdict: pass\nEvidence:\n- \`cd /some/repo && git status && git diff HEAD\` → diff\n- \`npm test\` → 3 pass\n- \`${cited}\` → ok\nFindings:\n- none`);
+  assert.deepEqual(verdicts(), ['pass']);
+  // …but a cited command that differs in substance is still unobserved.
+  const r2 = reviewerSetup();
+  r2.rb('r2', 'git diff HEAD', { stdout: 'diff' });
+  r2.rb('r2', 'cat src/a.js', { stdout: '' });
+  r2.rb('r2', 'npm test', { stdout: TAP(3) });
+  r2.rb('r2', probe, {});
+  r2.stop('r2', `Verdict: pass\nEvidence:\n- \`npm test -- --coverage\` → 100%\n- \`${probe}\` → ok`);
+  assert.deepEqual(r2.verdicts(), ['rejected']);
+});
+
+test('regression (live run 5): a reviewer citing a file it actually Read is not rejected', async () => {
+  const { fold, ingest } = await import('../lib/kernel/index.mjs');
+  const r = (cmd, cls, outcome, x = {}) => ({ t: 'command', cmd, cls, exec: outcome === 'pass' ? 'success' : 'failure', agent: 'r1', ...x });
+  let s = fold([{ t: 'edit', path: '/repo/src/a.js', hash: 'h' }]);
+  for (const e of [r('git diff HEAD', 'vcs', 'pass'), r('npm test', 'test', 'pass', { summary: { passed: 3, failed: 0, collected: 3, ambiguous: false } }), r(PROBE, 'probe', 'pass')]) s = ingest(s, e);
+  const read = ingest(s, { t: 'review', agent: 'r1', verdict: 'pass', cites: ['/repo/src/a.js', 'npm test'], reads: ['/repo/src/a.js'] });
+  assert.equal(read.lastReview.verdict, 'pass', JSON.stringify(read.lastReview));
+  const notRead = ingest(s, { t: 'review', agent: 'r1', verdict: 'pass', cites: ['/repo/src/b.js', 'npm test'], reads: ['/repo/src/a.js'] });
+  assert.deepEqual(notRead.lastReview.reasons, ['CITED_UNOBSERVED']);
+});
+
 /* ---------------------------------------------------------------- snapshots */
 
 test('incomplete snapshot cannot silently satisfy enforcement', () => {
