@@ -1,3 +1,5 @@
+> **Lineage, not specification.** This folder is historical and research material inherited from Lambda Engine (autopoetic-agent) and RecursivePraxis. It is **non-normative**. It does not dictate Lambda Core's implementation, and its own "Authority" section below no longer applies. The authoritative specification is [docs/lambda-core/SPEC.md](../lambda-core/SPEC.md). Where the two disagree, the specification wins.
+
 # Λ-Engine cognitive architecture — development context
 
 These documents are the context pack for building Emporium's **core reasoning plugin, `lambda-core`** (`plugins/lambda-core/`): a Claude Code + Cursor plugin that makes every agent's decisions, next moves and reasoning follow the Λ-Engine (Lambda Engine) architecture of **20 Controlled Rupture Operators**.
