@@ -5,7 +5,7 @@ import { REPAIRS } from './gate.mjs';
 
 export const DIGEST = `Lambda Core is active (evidence-gated completion).
 - Your working condition is derived from what you actually do: edits, commands, exit codes. It is never self-reported.
-- Before you claim work is done or commit: (1) attack the change with an executed probe or a new/changed test, (2) run the project verification LAST, after all edits, without piping it into head/tail.
+- Before you claim work is done or commit: (1) attack the change with a probe or test that loads the changed code, (2) run the project verification LAST, after all edits, on its own: no pipes, \`|| true\`, \`;\` chains or background, and with the runner's test summary visible.
 - When you claim completion, end with a short report that cites only commands you ran:
     Verified: <verification command>
     Probe: <probe command or test file>
