@@ -8,8 +8,8 @@
   },
   "plugins": [
     {
-      "name": "emporium-core",
-      "source": "./plugins/emporium-core",
+      "name": "lambda-core",
+      "source": "./plugins/lambda-core",
       "description": "Core workflow helpers: plan-then-build skill, /review-diff command, and a code-reviewer agent.",
       "category": "productivity",
       "tags": ["workflow", "review", "planning"]

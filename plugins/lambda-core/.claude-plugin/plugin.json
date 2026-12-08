@@ -1,6 +1,6 @@
 {
-  "name": "emporium-core",
-  "displayName": "Emporium Core",
+  "name": "lambda-core",
+  "displayName": "Lambda Core",
   "version": "0.1.0",
   "description": "Core workflow helpers: plan-then-build skill, /review-diff command, and a code-reviewer agent.",
   "author": { "name": "flyingcoder" },

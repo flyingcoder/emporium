@@ -35,4 +35,4 @@ those tools load (skills, commands, agents, rules, hooks, MCP configs).
 
 ## Commits
 
-Conventional, imperative messages scoped by plugin, e.g. `feat(emporium-core): add review-diff command`.
+Conventional, imperative messages scoped by plugin, e.g. `feat(lambda-core): add review-diff command`.
