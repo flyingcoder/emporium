@@ -446,7 +446,7 @@ When Lambda Core's own code fails, the failure is classified, recorded, and hand
 | Unreadable event-log records | evaluated without them; warning in the verdict | `STATE_INTEGRITY` → `ask` |
 
 - `closed` never returns `deny`, so a broken installation cannot permanently block the user.
-- `observe` never outputs anything, under either policy.
+- At `observe`, failures are only recorded, never output, under either policy. The one exception at any level: invalid configuration is reported to the user at SessionStart, because the intended level itself may be unknown.
 - When the payload is unparseable, the project config is located from the hook's working directory, which the host sets to the project.
 
 **What no policy can guarantee** [Fact, Claude Code hooks reference]:
