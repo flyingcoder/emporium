@@ -1,3 +1,5 @@
+![Emporium — AI agent plugin marketplace](docs/assets/cover.png)
+
 # Emporium
 
 A personal plugin marketplace that works in both **Claude Code** and **Cursor** from a single repository.
