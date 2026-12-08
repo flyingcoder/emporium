@@ -13,7 +13,7 @@ Each plugin lives once under `plugins/` and is listed in two catalogs:
 
 | Plugin | What it does |
 | --- | --- |
-| [`emporium-core`](plugins/emporium-core) | Plan-then-build skill, `/review-diff` command, code-reviewer agent, baseline rules |
+| [`lambda-core`](plugins/lambda-core) | Plan-then-build skill, `/review-diff` command, code-reviewer agent, baseline rules |
 
 ## Install
 
@@ -25,7 +25,7 @@ claude plugin marketplace add /path/to/emporium
 # …or once pushed to GitHub
 claude plugin marketplace add flyingcoder/emporium
 
-claude plugin install emporium-core@emporium
+claude plugin install lambda-core@emporium
 ```
 
 Inside a session, `/plugin marketplace add …` and `/plugin` do the same. After editing a plugin locally, run `/reload-plugins`.
@@ -33,7 +33,7 @@ Inside a session, `/plugin marketplace add …` and `/plugin` do the same. After
 ### Cursor
 
 - **Local testing:** copy or symlink a plugin folder into `~/.cursor/plugins/local/`, e.g.
-  `ln -s "$PWD/plugins/emporium-core" ~/.cursor/plugins/local/emporium-core`, then reload Cursor.
+  `ln -s "$PWD/plugins/lambda-core" ~/.cursor/plugins/local/lambda-core`, then reload Cursor.
 - **Team / shared:** push this repo to GitHub and import it as a team marketplace from the Cursor dashboard; Cursor reads `.cursor-plugin/marketplace.json`.
 
 See [docs/installing.md](docs/installing.md) for details.
@@ -47,6 +47,10 @@ scripts/validate.sh
 ```
 
 See [docs/adding-a-plugin.md](docs/adding-a-plugin.md) and [docs/compatibility.md](docs/compatibility.md).
+
+## Cognitive architecture
+
+Emporium's core reasoning layer follows the Λ-Engine architecture: 20 Controlled Rupture Operators, with contradiction treated as fuel rather than as an error. The specification, its lineage, and the plugin enforcement design are in [docs/cognitive-architecture/](docs/cognitive-architecture/README.md).
 
 ## Layout
 
