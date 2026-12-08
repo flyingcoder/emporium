@@ -47,6 +47,11 @@ for dir in plugins/*/; do
     head -1 "$f" | grep -q '^---$' || { err "$f: missing YAML frontmatter"; continue; }
     grep -q '^description:' "$f" || err "$f: frontmatter missing description"
   done < <(find "$dir" \( -path '*/skills/*/SKILL.md' -o -path '*/agents/*.md' -o -path '*/commands/*.md' -o -path '*/rules/*.mdc' \) -print0)
+
+  # Plugin test suites (node:test), when present.
+  if compgen -G "$dir/tests/*.test.mjs" >/dev/null; then
+    if node --test "$dir"tests/*.test.mjs >/dev/null 2>&1; then ok "${dir}tests"; else err "${dir}tests: failing (run: node --test ${dir}tests/*.test.mjs)"; fi
+  fi
 done
 
 # Entries pointing at plugins that don't exist.

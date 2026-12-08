@@ -1,8 +1,14 @@
 {
   "name": "lambda-core",
-  "version": "0.2.0",
-  "description": "Lambda Core: an evidence-gated cognitive architecture for coding agents (in development; see docs/lambda-core/SPEC.md).",
-  "author": { "name": "flyingcoder" },
+  "version": "0.3.0",
+  "description": "Lambda Core: evidence-gated completion for coding agents — observes edits and commands, detects loops and conflicts, and gates done-claims and commits on executed verification.",
+  "author": {
+    "name": "flyingcoder"
+  },
   "license": "MIT",
-  "keywords": ["verification", "agents", "reasoning"]
+  "keywords": [
+    "verification",
+    "agents",
+    "reasoning"
+  ]
 }

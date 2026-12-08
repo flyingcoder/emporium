@@ -1,6 +1,6 @@
 # Lambda Core — specification
 
-**Version** 0.1 (draft) · **Date** 2026-12-09 · **Status** normative for everything it covers. Where this document and [docs/lineage/](../lineage/README.md) disagree, this document wins.
+**Version** 0.2 (draft; implemented by `lambda-core` 0.3.0) · **Date** 2026-12-09 · **Status** normative for everything it covers. Where this document and [docs/lineage/](../lineage/README.md) disagree, this document wins.
 
 Every statement here is tagged with what kind of claim it is:
 
@@ -126,13 +126,16 @@ This replaces Mode 2 / HALIRA as a mandatory protocol.
 
 `allow` is true iff **all** of these hold:
 
-1. **Verified.** A passing `test` (or the configured class) appears after the last `edit`, with tests collected > 0 when that can be parsed.
+1. **Verified.** A passing `test` (or the configured class) appears after the last `edit`, with tests collected > 0 when that can be parsed. Two further conditions apply [Decision]:
+   - **Worktree snapshot.** The verification records a git worktree snapshot: a hash of every path that differs from HEAD, independent of the index. A different snapshot at gate time makes the verification stale. This catches edits made through Bash that no Edit hook sees. A successful commit carries the snapshot over.
+   - **Visible exit status.** A verification piped into another command without `pipefail` has outcome `unknown`, unless its output has a parseable summary with 0 failures.
 2. **Probed.** After the last `edit`, there is at least one **attack artifact**. Any of these counts:
-   - a `command` of class `probe` (an ad-hoc script, a reproduction, or a one-off invocation);
-   - a test run that includes a test file created or modified during this task (not a pre-existing test only);
-   - a passing `review` from the independent reviewer.
+   - a passing `command` of class `probe` (an ad-hoc script, a reproduction, or a one-off invocation);
+   - a passing targeted test run that names a test file created or modified during this task;
+   - a test file created or modified during this task, exercised by the passing verification after all edits;
+   - a passing `review` from the independent reviewer, backed by commands the reviewer itself ran.
 3. **No open conflict.** Neither `Looping` nor `Conflicting` holds.
-4. **No unreviewed tamper risk.** If test files were modified in the same task and the verification went from failing to passing, that is a **TamperRisk**. It needs a passing `review` or a `user_override`.
+4. **No unreviewed tamper risk.** A **TamperRisk** is a pre-existing test file modified after a failing verification in the same task, followed by a passing verification. Created test files don't count. It needs a passing `review` or the user's approval: the decision is `ask`.
 5. **Citations match.** Every check and probe cited in the agent's report matches a logged event.
 
 **Escape.** If the agent's report contains `Cannot verify: <reason>`, the completion claim is accepted but logged as `unverified-final`. A commit then becomes `ask`, so the user decides. This follows ImpossibleBench: an explicit permission to stop reduces cheating [Fact].
@@ -190,10 +193,9 @@ host hooks ──► adapter (claude | cursor) ──► kernel ──► sessio
 
 ### 5.5 Agent-facing surfaces
 - **Skills**:
-  - `verification-discipline`
+  - `completion-report`: verification discipline and the format in §6.2
   - `loop-recovery`
-  - `conflict-resolution` (paradox-lift, four-valued claims, residue)
-  - `completion-report` (the format in §6.2)
+  - `conflict-resolution`: paradox-lift, four-valued claims, residue
 - **Agent `independent-reviewer`**:
   - It gets a fresh context: the diff and the task, but not the author's rationale.
   - It has read, search and test-run tools only, and cannot edit.
@@ -216,11 +218,11 @@ host hooks ──► adapter (claude | cursor) ──► kernel ──► sessio
 | Hook | Action | Output |
 |---|---|---|
 | SessionStart (`startup`, `resume`, `clear`, `compact`) | Load or create the session state. Inject a digest of no more than 25 lines (Principles, conditions, report format). Re-inject after compaction. | `additionalContext` |
-| UserPromptSubmit | If a condition holds **and** it changed since the last briefing (or its intervention is still incomplete), inject a briefing of no more than 8 lines. Otherwise inject nothing. | `additionalContext` (under 10k chars [Fact]) |
+| UserPromptSubmit | Inject a briefing of no more than 8 lines only when needed. `Looping` and `Conflicting` are re-briefed on every prompt while they hold. `Unverified` and `Uncertain` are briefed only when the top condition changes. A completion claim from the previous turn that the gate rejected is also reported. Otherwise inject nothing. | `additionalContext` (under 10k chars [Fact]) |
 | PostToolUse / PostToolUseFailure `Bash` | Classify the command, record the outcome and fingerprint. If the condition flips to `Looping`, add a one-line note. | `additionalContext` (rare) |
 | PostToolUse `Edit\|Write` | Record the edit and its hash. Detect revert cycles. | — |
 | PreToolUse `Bash` | **Commit gate**: `gate(commit)` returns allow, `deny` (with the missing evidence and repairs), or `ask` (escape or tamper risk). Also protect the store path. | `permissionDecision` |
-| Stop | If the turn edited files or claims completion, run `gate(complete)`. If the gate fails and this turn hasn't been blocked yet, block with repairs. Uses `last_assistant_message` [Fact]. | `decision: "block"` + reason |
+| Stop | If the final message claims completion (a heuristic phrase match) or contains a completion report, run `gate(complete)`. If the gate fails and this turn hasn't been blocked yet, block with repairs. A turn that edits files without claiming completion is recorded but not gated, so mid-task turns aren't interrupted [Decision]. Uses `last_assistant_message`, falling back to the transcript [Fact]. | `decision: "block"` + reason |
 | SubagentStop (`independent-reviewer`) | Record the `review` event from the reviewer's own transcript. | — |
 
 **Strictness** (set with `.lambda-core.json` `level` or `LAMBDA_CORE_LEVEL`). The default is **`observe`** [Decision]:
@@ -247,7 +249,7 @@ or `Cannot verify: <reason>`. Lines that cite commands with no matching event ar
 ### 6.3 Interfaces
 
 - **Kernel API**: the ESM exports in §5.1. They are documented and versioned with the plugin.
-- **CLI**: `node kernel/cli.mjs status | explain | replay <transcript>`. `replay` runs the kernel over a recorded transcript for tests and evaluation.
+- **CLI**: `node bin/lambda-core.mjs status | why | replay <events.jsonl>`. `replay` folds a recorded event log deterministically, for tests and evaluation.
 - **Config**: `.lambda-core.json` → `{ level, verification: {class, patterns}, probes: {patterns}, parameters: {...} }`.
 - **No MCP server in v1** [Decision]. Neither parent's agents ever called theirs. Add one only if Cursor's missing per-turn injection makes it necessary and the evaluation supports it.
 

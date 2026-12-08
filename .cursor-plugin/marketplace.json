@@ -12,7 +12,7 @@
     {
       "name": "lambda-core",
       "source": "lambda-core",
-      "description": "Lambda Core: an evidence-gated cognitive architecture for coding agents (in development; see docs/lambda-core/SPEC.md)."
+      "description": "Lambda Core: evidence-gated completion for coding agents — observes edits and commands, detects loops and conflicts, and gates done-claims and commits on executed verification."
     },
     {
       "name": "praxis",

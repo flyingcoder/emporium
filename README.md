@@ -13,7 +13,7 @@ Each plugin lives once under `plugins/` and is listed in two catalogs:
 
 | Plugin | What it does |
 | --- | --- |
-| [`lambda-core`](plugins/lambda-core) | Lambda Core: evidence-gated cognitive architecture for coding agents (in development) |
+| [`lambda-core`](plugins/lambda-core) | Lambda Core: evidence-gated completion — loop/conflict detection, verified done-claims and commits (Claude Code; Cursor planned) |
 | [`praxis`](plugins/praxis) | Plan-then-build skill, `/review-diff` command, code-reviewer agent, baseline rules |
 
 ## Install
@@ -27,7 +27,7 @@ claude plugin marketplace add /path/to/emporium
 claude plugin marketplace add flyingcoder/emporium
 
 claude plugin install praxis@emporium
-claude plugin install lambda-core@emporium   # in development; ships no components yet
+claude plugin install lambda-core@emporium   # default level: observe
 ```
 
 Inside a session, `/plugin marketplace add …` and `/plugin` do the same. After editing a plugin locally, run `/reload-plugins`.
