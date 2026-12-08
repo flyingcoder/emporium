@@ -1,10 +1,7 @@
 # lambda-core
 
-Core workflow helpers for Claude Code and Cursor.
+**Lambda Core** is an evidence-gated cognitive architecture for coding agents. It derives the agent's working condition (Unverified, Uncertain, Looping, Conflicting, Resolved) from observable events, and allows work to be declared done or committed only when the evidence supports it.
 
-| Component | Path | Claude Code | Cursor |
-| --- | --- | --- | --- |
-| `plan-then-build` skill | `skills/plan-then-build/SKILL.md` | ✅ `/lambda-core:plan-then-build` | ✅ |
-| `review-diff` command | `commands/review-diff.md` | ✅ `/lambda-core:review-diff` | ✅ |
-| `code-reviewer` agent | `agents/code-reviewer.md` | ✅ | ✅ |
-| `engineering-baseline` rule | `rules/engineering-baseline.mdc` | — (ignored) | ✅ always applied |
+**Status: in development. This version ships no components.** The normative design is [docs/lambda-core/SPEC.md](../../docs/lambda-core/SPEC.md); its history is in [docs/lineage/](../../docs/lineage/README.md).
+
+> Upgrading from 0.1.x: the plan-then-build skill, `/review-diff` command, code-reviewer agent and engineering-baseline rule moved to the [`praxis`](../praxis) plugin. Install `praxis@emporium` to keep them.

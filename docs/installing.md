@@ -5,7 +5,7 @@
 ```bash
 claude plugin marketplace add /absolute/path/to/emporium   # local clone
 claude plugin marketplace add flyingcoder/emporium              # GitHub
-claude plugin install lambda-core@emporium
+claude plugin install praxis@emporium
 claude plugin list
 ```
 
@@ -18,7 +18,7 @@ claude plugin list
     "extraKnownMarketplaces": {
       "emporium": { "source": { "source": "github", "repo": "flyingcoder/emporium" } }
     },
-    "enabledPlugins": { "lambda-core@emporium": true }
+    "enabledPlugins": { "praxis@emporium": true, "lambda-core@emporium": true }
   }
   ```
 
@@ -27,7 +27,7 @@ claude plugin list
 - **Local:** symlink each plugin into `~/.cursor/plugins/local/`:
   ```bash
   mkdir -p ~/.cursor/plugins/local
-  ln -s "$PWD/plugins/lambda-core" ~/.cursor/plugins/local/lambda-core
+  ln -s "$PWD/plugins/praxis" ~/.cursor/plugins/local/praxis
   ```
   Reload the Cursor window to pick up changes.
 - **Team marketplace:** push the repo to GitHub and import it from the Cursor dashboard's plugin/marketplace settings. Cursor reads `.cursor-plugin/marketplace.json` and resolves sources under `plugins/`.
