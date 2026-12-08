@@ -1,0 +1,9 @@
+---
+description: Baseline engineering conventions applied to every request
+alwaysApply: true
+---
+
+- Read the surrounding code before editing; match its style and conventions.
+- Prefer small, reviewable changes. Do not refactor unrelated code.
+- Run the relevant tests or build after changes and report the real result.
+- Never commit secrets (.env, credentials, tokens).

@@ -1,0 +1,18 @@
+{
+  "name": "operium",
+  "owner": {
+    "name": "flyingcoder"
+  },
+  "metadata": {
+    "description": "Operium — a personal marketplace of Cursor plugins (rules, skills, commands, agents, hooks, MCP servers).",
+    "version": "0.1.0",
+    "pluginRoot": "plugins"
+  },
+  "plugins": [
+    {
+      "name": "operium-core",
+      "source": "operium-core",
+      "description": "Core workflow helpers: plan-then-build skill, /review-diff command, code-reviewer agent, and baseline rules."
+    }
+  ]
+}
