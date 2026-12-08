@@ -17,4 +17,4 @@ export { gate, explain, REPAIRS, USER_RESOLVABLE } from './gate.mjs';
 export { brief, toolNote, DIGEST } from './brief.mjs';
 export { DEFAULT_PARAMS, PROVENANCE, LEVELS, VERIFY_CLASSES, mergeParams, normalizeVerification } from './params.mjs';
 
-export const KERNEL_VERSION = '0.3.1-dev';
+export const KERNEL_VERSION = '0.3.1';
