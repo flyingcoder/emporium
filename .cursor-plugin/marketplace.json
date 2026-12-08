@@ -12,7 +12,12 @@
     {
       "name": "lambda-core",
       "source": "lambda-core",
-      "description": "Core workflow helpers: plan-then-build skill, /review-diff command, code-reviewer agent, and baseline rules."
+      "description": "Lambda Core: an evidence-gated cognitive architecture for coding agents (in development; see docs/lambda-core/SPEC.md)."
+    },
+    {
+      "name": "praxis",
+      "source": "praxis",
+      "description": "General-purpose development helpers: plan-then-build skill, /review-diff command, code-reviewer agent, and baseline rules."
     }
   ]
 }

@@ -1,0 +1,8 @@
+{
+  "name": "praxis",
+  "version": "0.1.0",
+  "description": "General-purpose development helpers: plan-then-build skill, /review-diff command, code-reviewer agent, and baseline rules.",
+  "author": { "name": "flyingcoder" },
+  "license": "MIT",
+  "keywords": ["workflow", "review", "planning"]
+}

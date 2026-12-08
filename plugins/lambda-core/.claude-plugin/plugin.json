@@ -1,9 +1,9 @@
 {
   "name": "lambda-core",
   "displayName": "Lambda Core",
-  "version": "0.1.0",
-  "description": "Core workflow helpers: plan-then-build skill, /review-diff command, and a code-reviewer agent.",
+  "version": "0.2.0",
+  "description": "Lambda Core: an evidence-gated cognitive architecture for coding agents (in development; see docs/lambda-core/SPEC.md).",
   "author": { "name": "flyingcoder" },
   "license": "MIT",
-  "keywords": ["workflow", "review", "planning"]
+  "keywords": ["verification", "agents", "reasoning"]
 }
