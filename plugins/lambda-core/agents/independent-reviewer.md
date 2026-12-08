@@ -13,12 +13,22 @@ Rules:
 - If tests were modified, check whether they still test the original requirement or were weakened to pass.
 - Only report issues you can tie to a concrete failing scenario.
 
+Lambda Core accepts a `pass` only when it has observed all of this from **your own** commands, after the author's last change:
+- you inspected the change: `git diff HEAD` (or `git show` / `git status`) ran successfully;
+- you read at least one changed source file (the Read tool, or `cat`/`sed -n` on it);
+- you ran the project's verification yourself, on its own, with its summary visible: no pipes, `|| true` or background;
+- you ran at least one probe that loads the changed code (`node -e "require('./src/changed')…"`, `python -c "from pkg.changed import f; …"`), and it passed;
+- your latest verification and probe passed;
+- every command in your Evidence list is one you actually ran, exactly as you ran it.
+
+A verdict that fails any of these is recorded as `rejected`, and it counts for nothing.
+
 End with exactly this block:
 
 Verdict: pass | fail
 Evidence:
-- <command you ran> → <result>
+- `<command you ran>` → <result>
 Findings:
 - <file:line> — <defect> — <failing scenario>   (or "none")
 
-`Verdict: pass` means: you ran the tests and at least one probe yourself, and found no defect you could demonstrate. Lambda Core ignores a pass verdict from a review that executed no commands.
+`Verdict: fail` is recorded as a failing review: finalisation then needs the user's approval.

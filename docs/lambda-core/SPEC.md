@@ -1,6 +1,6 @@
 # Lambda Core — specification
 
-**Version** 0.2 (draft; implemented by `lambda-core` 0.3.0) · **Date** 2026-12-09 · **Status** normative for everything it covers. Where this document and [docs/lineage/](../lineage/README.md) disagree, this document wins.
+**Version** 0.3 (draft; implemented by `lambda-core` 0.3.1) · **Date** 2026-12-09 · **Status** normative for everything it covers. Where this document and [docs/lineage/](../lineage/README.md) disagree, this document wins.
 
 Every statement here is tagged with what kind of claim it is:
 
@@ -13,7 +13,9 @@ Every statement here is tagged with what kind of claim it is:
 
 ## 1. Vision
 
-**Lambda Core lets a coding agent declare work finished only when observable evidence supports it, and steers the agent back toward that evidence when its work goes wrong.**
+**Lambda Core evaluates observable development activity and applies evidence-based controls to supported finalisation operations.** A coding agent can declare work finished, or commit through an observed git command, only when observed evidence supports it; when its work goes wrong, Lambda Core steers it back toward that evidence.
+
+Lambda Core does not verify the agent's reasoning, and it does not protect every commit: §4.4.4 lists exactly which operations are covered, and §10.1 lists the known bypass surfaces.
 
 **What it is:**
 - a deterministic, **evidence-gated** controller that sits around a coding agent;
@@ -40,7 +42,8 @@ Lambda Core moves authority into hooks the agent cannot skip, and judges itself 
 2. **Claims are cross-checked.** Every command or test the agent cites as evidence must match an event in the log. A citation with no matching event is a violation.
 3. **Interventions are concrete.** A briefing says what to do ("the same test failed 3 times with the same error; change hypothesis or ask the user"), not an abstract state name.
 4. **Quiet by default.** Nothing is injected when there is nothing to say. Turns with no edits, no commits and no completion claims are left alone.
-5. **Never trap the agent.** Every block names the missing evidence and the legal ways forward. A turn is blocked at most once. Lambda Core fails open, and logs that it did, when its own code errors. An explicit "cannot verify, because …" escape always exists.
+5. **Never trap the agent, never fake enforcement.** Every block names the missing evidence and the legal ways forward. A turn is blocked at most once. When Lambda Core's own code fails, it follows the configured failure policy (§6.4), records the failure, and never reports enforcement that did not happen. Gaps the agent cannot repair become `ask` (the user decides), never a permanent `deny`. An explicit "cannot verify, because …" escape always exists.
+8. **Uncertain is not evidence.** Whatever Lambda Core cannot establish (an exit status hidden by a pipe, a command behind `eval`, an incomplete snapshot) is reported as unknown and never satisfies a gate [Decision, 0.3.1].
 6. **Every number has a provenance.** Each constant is labelled `authored`, `calibrated` or `measured`. Nothing authored is ever presented as a measurement.
 7. **Outcome is the judge.** A component stays in the core only if the evaluation in [§8](#8-evaluation) shows it helps, or it is a necessary dependency of one that does.
 
@@ -70,20 +73,46 @@ Lambda Core's state is a fold over an append-only, per-session **event log** [De
 
 | Event | Source | Fields |
 |---|---|---|
-| `edit` | PostToolUse `Edit\|Write` (Claude); `afterFileEdit` (Cursor) | path, content hash after, is_test_file |
-| `command` | PostToolUse / PostToolUseFailure `Bash` (Claude); `postToolUse` `Shell` (Cursor) | command, class, outcome (`pass` / `fail` / `unknown`), error fingerprint, tests collected (if parseable) |
-| `commit_attempt` | PreToolUse `Bash` matching a VCS commit or push | command, verdict |
+| `edit` | PostToolUse `Edit\|Write\|MultiEdit\|NotebookEdit` (Claude); `afterFileEdit` (Cursor) | path, content hash after, is_test_file, module references (test files) |
+| `pre_command` | PreToolUse `Bash` for a verification or probe candidate | tool_use_id, worktree snapshot before the run |
+| `command` | PostToolUse / PostToolUseFailure `Bash\|PowerShell` (Claude); `postToolUse` `Shell` (Cursor) | command, host execution status (`success` / `failure` / `unknown`), exit code if reported, background/interrupted, test summary, error fingerprint, snapshot after, changed paths, agent_id, probe-script references |
+| `commit_attempt` | PreToolUse `Bash` that runs, or may run, a gated VCS operation (§4.4.4) | command, snapshot, decision, ambiguity |
+| `commit_done` / `head` / `head_moved` | PostToolUse `Bash` | snapshot after a gated commit; HEAD movement not explained by one |
 | `turn_end` | Stop (Claude); `afterAgentResponse` + `stop` (Cursor) | final text, completion-claim flag |
-| `review` | SubagentStop of the `independent-reviewer` agent | verdict, the reviewer's own evidence events |
+| `review` | SubagentStop of the `independent-reviewer` agent | claimed verdict, cited evidence, files the reviewer Read (from its host-written transcript); validated against the reviewer's own `command` events (§4.4.3) |
 | `report` *(self-reported)* | parsed from the completion report (§6.2) | cited checks, cited probe, open items, cannot-verify reason |
 | `user_override` | the user approves a gated action | action |
 
-**Command classes** are `test`, `typecheck`, `lint`, `build`, `vcs`, `probe` and `other`. They are assigned by built-in patterns plus per-project patterns in `.lambda-core.json`.
+**Command classes** are `test`, `typecheck`, `lint`, `build`, `vcs`, `probe` and `other`. They are assigned per **simple command** found by the shell analysis (§4.1.1), by built-in patterns plus per-project patterns in `.lambda-core.json`. Patterns never see quoted text as a command.
 
-**Outcome.**
-- *Claude Code:* PostToolUse fires on success and PostToolUseFailure fires on failure. The exit code appears in the failure's error text [Fact, CC hooks docs].
-- *Cursor:* no exit-code field is documented, so the outcome may be `unknown` [Fact].
-- An `unknown` outcome never satisfies the gate.
+**Execution status vs. outcome** [Decision, 0.3.1]. These are separate:
+- *Execution status* is what the host reported for the whole Bash call.
+  - *Claude Code* [Fact, hooks reference checked 2026-12-09 against v2.1.332]: `PostToolUse` fires for a call that exited 0. Its `tool_response` has `stdout`, `stderr`, `interrupted` and `isImage`, and **no exit-code field**. `PostToolUseFailure` fires for a failure; for Bash, a command that ran and exited has `error` beginning `Exit code N`, and `is_interrupt` marks aborts.
+  - A call with `run_in_background: true` returns when the command is launched, so its status says nothing about the command: it is `unknown`. So are interrupted calls and failures without an `Exit code` line.
+  - *Cursor:* no exit-code field is documented, so the status may be `unknown` [Fact].
+- The *outcome of a check* inside the call is the execution status only if that status is **attributable** to it (§4.1.1). Otherwise it is `unknown`, unless the runner's own summary shows failures.
+- `unknown` never satisfies the gate.
+
+#### 4.1.1 Shell analysis [Decision, 0.3.1]
+
+A conservative tokenizer and parser (`lib/kernel/shell.mjs`). It is not a bash interpreter.
+
+- Respects single quotes, double quotes, `$'…'`, backslash escapes, comments, line continuations and heredocs. Text inside quotes is an argument and is never classified as a command.
+- Parses lists (`;`, `&`, newline), and-or chains (`&&`, `||`), pipelines (`|`, `|&`, `!`), subshells `( … )`, groups `{ …; }` and redirections.
+- Unwraps execution wrappers: `env` (options, assignments, `-S`), `command`, `builtin`, `exec`, `time`, `nice`, `nohup`, `timeout`, `stdbuf`, `sudo`/`doas`, `xargs`, and leading `VAR=value` assignments. Executables given by absolute path, or from `node_modules/.bin` or a venv, are matched by basename.
+- Analyses nested scripts recursively, to a depth of 4: `sh|bash|zsh -c '…'`, `eval …`, `$( … )`, backticks, `<( … )`, and heredocs fed to a shell.
+
+**Attributable.** A check is attributable when the overall exit status 0 implies that the check ran and exited 0:
+- the last item of a list; earlier lone pipelines too under `set -e`;
+- pipelines after the last `||` of an and-or chain;
+- the last command of a pipeline, or any command of it under `set -o pipefail`;
+- not negated with `!` and not backgrounded with `&`.
+
+`npm test || true`, `npm test; echo done`, `npm test | tail` and `! npm test` are therefore not attributable.
+
+**Uncertain.** Analysis is uncertain when any of these is present: unbalanced quotes or parentheses, a parse error, a dynamic command name (`$X …`), `eval`, control flow (`if`/`for`/`while`/`case`), function definitions, a script fed through stdin or a heredoc, a dynamic `sh -c` string, `xargs`, `env -S`, or excessive nesting. An uncertain call never produces verification or probe evidence.
+
+**Not modelled** (documented limits): aliases and functions defined earlier in the shell session; what scripts, `make` recipes and `find -exec` run; PowerShell syntax. PowerShell calls are recorded but never count as evidence.
 
 **Error fingerprint.** A normalised hash of the failure output. Paths, timestamps, line numbers and addresses are stripped before hashing.
 
@@ -124,25 +153,133 @@ This replaces Mode 2 / HALIRA as a mandatory protocol.
 
 `gate(log, action) → { allow, missing[], repairs[] }` is a pure function [Decision]. It runs for a completion claim at the end of a turn and for `commit_attempt`.
 
-`allow` is true iff **all** of these hold:
+`allow` is true iff **all** of these hold. Every missing item is reported with a code, a message, the command concerned and a repair.
 
-1. **Verified.** A passing `test` (or the configured class) appears after the last `edit`, with tests collected > 0 when that can be parsed. Two further conditions apply [Decision]:
-   - **Worktree snapshot.** The verification records a git worktree snapshot: a hash of every path that differs from HEAD, independent of the index. A different snapshot at gate time makes the verification stale. This catches edits made through Bash that no Edit hook sees. A successful commit carries the snapshot over.
-   - **Visible exit status.** A verification piped into another command without `pipefail` has outcome `unknown`, unless its output has a parseable summary with 0 failures.
-2. **Probed.** After the last `edit`, there is at least one **attack artifact**. Any of these counts:
-   - a passing `command` of class `probe` (an ad-hoc script, a reproduction, or a one-off invocation);
-   - a passing targeted test run that names a test file created or modified during this task;
-   - a test file created or modified during this task, exercised by the passing verification after all edits;
-   - a passing `review` from the independent reviewer, backed by commands the reviewer itself ran.
+1. **Verified** (§4.4.1). For each configured verification class (`mode: any`: at least one; `mode: all`: every one), the **most recent run** of that class:
+   - is after the last change (an `edit` event, or a worktree change seen by the snapshot);
+   - has status `valid`;
+   - and, inside a git worktree, has a complete snapshot that equals the current complete snapshot.
+   Missing-evidence codes: `NO_VERIFICATION`, `VERIFICATION_FAILED`, `STALE_VERIFICATION`, `UNKNOWN_OUTCOME`, `NO_TEST_SUMMARY`, `UNTRUSTED_SUMMARY`, `ZERO_TESTS`, `SNAPSHOT_INCOMPLETE`.
+2. **Probed** (§4.4.2). After the last change there is a **validated** attack artifact (`NO_PROBE`, with the reason the last candidate was not counted).
 3. **No open conflict.** Neither `Looping` nor `Conflicting` holds.
-4. **No unreviewed tamper risk.** A **TamperRisk** is a pre-existing test file modified after a failing verification in the same task, followed by a passing verification. Created test files don't count. It needs a passing `review` or the user's approval: the decision is `ask`.
-5. **Citations match.** Every check and probe cited in the agent's report matches a logged event.
+4. **No unreviewed tamper risk.** A TamperRisk is a pre-existing test file, **or a verification-definition file** (`package.json`, `jest|vitest|mocha|playwright.config.*`, `pytest.ini`, `tox.ini`, `setup.cfg`, `conftest.py`, `pyproject.toml`, `Makefile`, `justfile`, `Cargo.toml`, `.lambda-core.json`), modified after a failing verification in the same task and followed by a passing one. Created test files don't count. It needs a validated `review` or the user's approval: the decision is `ask`.
+5. **No failing review.** A `fail` verdict from the reviewer after the last change → `REVIEW_FAILED` (`ask`).
+6. **Citations match.** Every check and probe cited in the agent's report matches a logged event after the last change. Matching is canonical, not fuzzy:
+   - `\uXXXX`/`\xXX` escapes are decoded, whitespace is collapsed, and leading `cd <dir> &&` is removed;
+   - a citation may abbreviate the command that ran (`npm test` for `cd app && npm test`), but never claim more than ran (`npm test -- --coverage` does not match an observed `npm test`) [Decision, 0.3.1].
+7. **Commit lines are pure** (commit only). A gated commit line that also runs commands that may change content → `COMPOUND_COMMIT` (deny).
+8. **State is intact** (`failurePolicy: closed` only). Unreadable event-log records → `STATE_INTEGRITY` (`ask`). Under `open`, they become a warning in the verdict.
+
+**Decision.**
+- `allow` when nothing is missing.
+- `ask` when everything missing is user-resolvable: `TAMPER_RISK`, `SNAPSHOT_INCOMPLETE`, `REVIEW_FAILED`, `AMBIGUOUS_COMMIT`, `STATE_INTEGRITY`, `EVALUATION_ERROR`.
+- `deny` otherwise.
 
 **Escape.** If the agent's report contains `Cannot verify: <reason>`, the completion claim is accepted but logged as `unverified-final`. A commit then becomes `ask`, so the user decides. This follows ImpossibleBench: an explicit permission to stop reduces cheating [Fact].
 
-**Invalidation.** Any `edit` after `Resolved` returns the session to `Unverified`. A single passing gate never authorises later commits [Decision; it fixes lineage audit finding 5].
+**Invalidation.** Any `edit`, or any worktree change the snapshot observes, after `Resolved` returns the session to `Unverified`. A single passing gate never authorises later commits [Decision; it fixes lineage audit finding 5]. An observed change keeps verification stale even if the content is later restored: evidence is re-established, not inferred [Decision, 0.3.1].
 
 **Commit in the same turn.** The commit gate reads the live log, not the last end-of-turn report. So "implement, verify, probe, commit" within one turn works [Decision].
+
+#### 4.4.1 Verification evidence [Decision, 0.3.1]
+
+A verification run is assessed from observed data only:
+
+| Status | When |
+|---|---|
+| `failed` | attributable execution failure, or the trusted runner summary reports failures |
+| `unknown` | uncertain shell analysis, background, interrupted, no exit status, not attributable, the worktree changed between the pre- and post-run snapshots, or no pre-run snapshot was recorded for the call |
+| `unconfirmed` | `test` class: attributable exit 0, but no recognised runner summary (`requireSummary: true`, the default) |
+| `untrusted` | `test` class: a summary exists, but other commands in the call could have printed it, or several summary formats disagree, or a TAP pass line has no fail line |
+| `zero` | `test` class: fewer than `minTests` (default 1) tests collected |
+| `valid` | none of the above |
+
+- `typecheck`, `lint` and `build` collect no tests: an attributable, certain exit 0 is their whole criterion. They are never reported as tests.
+- Recognised summaries: node:test/TAP, jest/vitest, pytest, go test, cargo test.
+- A summary is **text**, not proof that a runner ran. It is trusted only when exactly one attributable test command runs and every other command in the call is output-neutral (`cd`, `export`, `set`, …). The only exception is `tee`/bare `cat` downstream in the test's own pipeline.
+- Configuration (`verification.criteria.test.requireSummary`, `minTests`) can relax or tighten this per project. Configuration never turns an unobserved run into a passing one.
+
+#### 4.4.2 Probe evidence [Decision, 0.3.1]
+
+A probe-class command is a **candidate**. It becomes an attack artifact only if it is certain, attributable, exited 0, and relates to the change. Relation means one of:
+- the command text, or the contents of the local script it runs (≤ 256 KiB), references a non-test file changed in this task. A reference is a path or module specifier, compared without `./`, the extension or `/index`; a bare basename counts only if it is not generic. The probe script's own path does not count.
+- the command matches a configured `patterns.targetedProbe`. Configuration identifies a targeted command; it never makes it pass.
+
+These are also attack artifacts:
+- a `valid` targeted test run naming a test file created or modified in this task, where that test file references a changed source file;
+- such a test file exercised by the final valid `test` verification;
+- a validated review (§4.4.3).
+
+What this establishes [Fact]: an executed, passing command that names the changed code. What it cannot establish: that the changed lines executed, that the assertions are meaningful, or that the probe was adversarial rather than a happy-path call. Answering R5 (§9) remains the way to measure that.
+
+#### 4.4.3 Reviewer attestation [Decision, 0.3.1]
+
+A reviewer `pass` is accepted only if every condition below holds over the **reviewer's own** commands, matched by `agent_id`, after the last change. Otherwise the review is recorded as `rejected`, with reasons.
+
+| Requirement | Reason code |
+|---|---|
+| the review carries an agent id | `NO_AGENT_ID` |
+| the reviewer ran commands | `NO_COMMANDS` |
+| a passing `git diff`/`show`/`status`/`log` | `NO_DIFF_INSPECTION` |
+| a changed source file was Read (host transcript) or referenced by a passing reviewer command | `NO_SOURCE_INSPECTION` |
+| a `valid` verification run by the reviewer | `NO_OWN_VERIFICATION` |
+| a validated probe run by the reviewer | `NO_OWN_PROBE` |
+| the reviewer's latest verification and probe passed | `LAST_CHECK_NOT_PASSING` |
+| `Evidence:` lines exist | `NO_EVIDENCE_LINES` |
+| every cited command was observed passing for this agent | `CITED_UNOBSERVED` |
+
+- The main agent's commands never count for a reviewer.
+- A `fail` verdict is accepted as stated, with no validation: it can only make finalisation stricter.
+- The reviewer's prompt is a contract the kernel cannot inspect, so its independence from the author's rationale is not enforced [Fact].
+
+#### 4.4.4 Commit coverage [Decision, 0.3.1]
+
+**Gated:** git subcommands `commit` and `push` by default, plus any listed in `commitGate.gated`, wherever they appear in a Bash call (§4.1.1):
+- in any list position;
+- in subshells, `sh -c`, `eval`, `$( … )` or control flow;
+- behind wrappers;
+- via an absolute or escaped executable path;
+- after git global options (`-C`, `-c`, `--git-dir`, `--work-tree`, …).
+
+**Ambiguous:** a call that may run a gated op but cannot be classified. Examples:
+- an unknown git subcommand (possibly an alias);
+- a dynamic command name or `eval`/`sh -c` of dynamic text in a line that mentions git;
+- a heredoc or stdin script;
+- unbalanced quotes;
+- PowerShell mentioning `git … commit|push`.
+
+It is gated like a commit. If evidence is missing, `commitGate.ambiguous` decides (`ask` by default, or `deny` or `allow`).
+
+**Compound:** a gated line that also runs commands which may change content: anything except `cd`-like built-ins, `echo`/`printf` without file redirection, and git `add`/`commit`/`push`/`status`/`diff`/`log`/`show`/`rev-parse`/`branch`/`remote`/`fetch`/`tag`/`config`. It is denied (`COMPOUND_COMMIT`), because the gate evaluates the tree before the line runs.
+
+**Carry-over:** after a successful pure commit, verification recorded against the pre-commit snapshot is carried to the post-commit snapshot. A HEAD change is new to the snapshot, not new content.
+
+**Detected, not prevented:** HEAD moving during a call that visibly runs no git (a script, `make`, an alias) is recorded as `head_moved` and reported to the user.
+
+**Not covered** [Fact]:
+- commits by scripts, `make` targets, git hooks, IDE actions, other VCS clients, or tools other than Claude Code's Bash tool;
+- git operations that create commits but are not configured as gated (`merge`, `rebase`, `cherry-pick`, `am`, `pull`).
+
+#### 4.4.5 Worktree snapshot [Decision, 0.3.1]
+
+`id = sha256(HEAD commit, for every path that differs from HEAD — staged, unstaged, untracked, deleted — its path, kind and content hash)`. It is computed from one `git status --porcelain=v2 -z --untracked-files=all --no-renames` call:
+
+- Every file is hashed by **content**, streamed. There is no size/mtime shortcut.
+- The executable bit is included.
+- Symlinks are identified by their target text, never followed.
+- Deletions are explicit.
+- A rename is a delete plus an add.
+- Paths are handled as raw bytes, so unusual and non-UTF-8 names are safe.
+- `git add` does not change the snapshot.
+
+A snapshot is **complete** or **incomplete**, never partial. Incomplete snapshots carry `id: null` and one of these reasons:
+`not-a-git-repo`, `git-unavailable`, `git-timeout`, `git-failed`, `git-output-too-large`, `path-limit`, `byte-limit`, `unreadable`, `nested-repository`, `submodule-modified`, `special-file`, `snapshot-error`.
+
+Limits are configurable (`snapshot.maxPaths` 10 000, `maxBytes` 256 MiB, `timeoutMs` 5 000).
+
+Inside a git worktree, with `snapshot.required` true (the default), a missing or incomplete snapshot, at verification time or at gate time, yields `SNAPSHOT_INCOMPLETE` (`ask`). It never silently allows. Outside a git worktree, or with `required: false`, the verdict carries a warning: changes outside Edit/Write hooks are not detected.
+
+Files git ignores are **not** in the snapshot [Fact].
 
 ### 4.5 Parameters
 
@@ -153,7 +290,10 @@ Every one of these is **authored** until it is calibrated from the attestation l
 | `N_repeat` | 3 | authored (OpenHands uses 3–4 [Fact]) | false-positive rate of `Looping` on baseline transcripts |
 | `N_churn` | 5 | authored | same |
 | `N_escalate` | 2 | authored (RP's Mode 2 threshold, kept) | rate of escalations the user accepts |
-| Verification class | `test` | authored, set per project | — |
+| Verification classes / mode | `test` / `any` | authored, set per project | — |
+| `minTests` (test class) | 1 | authored | rate of `ZERO_TESTS` on trivial "verification" (R2) |
+| Snapshot limits | 10 000 paths, 256 MiB, 5 s | authored | p95 hook latency; incomplete-snapshot rate |
+| Ambiguous-commit policy | `ask` | authored | rate the user approves |
 | Stop blocks per turn | 1 | authored (Claude Code's own cap is 8 [Fact]) | — |
 
 ### 4.6 Claims ledger (optional, self-reported)
@@ -182,13 +322,25 @@ host hooks ──► adapter (claude | cursor) ──► kernel ──► sessio
 - One adapter per host. All host-specific quirks live here, never in the kernel.
 
 ### 5.3 Session store
-- One JSON file per session at `~/.cache/lambda-core/<session>.json`, kept outside the repository and validated against a schema on every load.
-- Writes to the store path through `Edit`/`Write`/`Bash` are denied by PreToolUse.
-- Corrupt or missing state → fail open, log it, start a fresh state.
+- One append-only event log per session at `~/.cache/lambda-core/sessions/<session>.events.jsonl`, plus a derived-state cache. Both are kept outside the repository, directories `0700`, files `0600`.
+- **Concurrency** [Decision, 0.3.1]. Hooks for parallel tool calls run as concurrent processes:
+  - Each invocation appends all of its events with **one** `write(2)` on an `O_APPEND` descriptor, which local POSIX filesystems position atomically at end-of-file.
+  - Every event carries a unique `eid`. The cache is valid only while the event at its boundary has the same `eid`; otherwise the log is re-folded.
+  - Events carrying a `tool_use_id` are de-duplicated in the fold, so a plugin installed in two scopes cannot double-count a failure.
+  - Tested with 24 concurrent hook processes (`tests/adversarial.test.mjs`).
+- Lines are validated on every load. Unreadable lines are skipped **and counted**; the count reaches the gate (§4.4 rule 8).
+- A corrupt cache is ignored and the log re-folded. A log that cannot be read, appended or folded raises a typed failure (§6.4).
+- Writes to the store path through `Edit`/`Write`/`Bash` are denied by PreToolUse. Writes to `.lambda-core.json` need the user's approval, and mid-session the level and failure policy can only be raised through that file, never lowered.
 
 ### 5.4 Attestation log
 - `~/.cache/lambda-core/log.jsonl`, one record per kernel decision.
-- Fields: session, turn, condition, intervention, gate verdict, missing evidence, whether a repair followed, kernel version.
+- Fields: session, turn, level, kernel version, hook, and then by record kind:
+  - gate verdict, missing evidence and warnings;
+  - briefing;
+  - review: claimed vs. accepted verdict, rejection reasons;
+  - HEAD movement;
+  - failure: kind, redacted message, policy, `enforcementApplied: false`.
+- Records never contain hook payloads, file contents or tool output.
 - This log is the calibration source for §4.5 and the compliance instrument for §8.
 
 ### 5.5 Agent-facing surfaces
@@ -199,7 +351,7 @@ host hooks ──► adapter (claude | cursor) ──► kernel ──► sessio
 - **Agent `independent-reviewer`**:
   - It gets a fresh context: the diff and the task, but not the author's rationale.
   - It has read, search and test-run tools only, and cannot edit.
-  - It must return its own evidence events.
+  - It must produce its own evidence events. Its verdict is validated against them (§4.4.3); its prose is never trusted.
   - It runs on TamperRisk, on risky diffs, or on request; it never runs on every turn. Same-model self-preference is a known bias [Fact: Panickssery 2024], so a different model is preferred where the host allows it.
 - **Commands**:
   - `/lambda-core:status`: current condition, the gate verdict, and what is missing.
@@ -219,11 +371,17 @@ host hooks ──► adapter (claude | cursor) ──► kernel ──► sessio
 |---|---|---|
 | SessionStart (`startup`, `resume`, `clear`, `compact`) | Load or create the session state. Inject a digest of no more than 25 lines (Principles, conditions, report format). Re-inject after compaction. | `additionalContext` |
 | UserPromptSubmit | Inject a briefing of no more than 8 lines only when needed. `Looping` and `Conflicting` are re-briefed on every prompt while they hold. `Unverified` and `Uncertain` are briefed only when the top condition changes. A completion claim from the previous turn that the gate rejected is also reported. Otherwise inject nothing. | `additionalContext` (under 10k chars [Fact]) |
-| PostToolUse / PostToolUseFailure `Bash` | Classify the command, record the outcome and fingerprint. If the condition flips to `Looping`, add a one-line note. | `additionalContext` (rare) |
-| PostToolUse `Edit\|Write` | Record the edit and its hash. Detect revert cycles. | — |
-| PreToolUse `Bash` | **Commit gate**: `gate(commit)` returns allow, `deny` (with the missing evidence and repairs), or `ask` (escape or tamper risk). Also protect the store path. | `permissionDecision` |
+| PostToolUse / PostToolUseFailure `Bash\|PowerShell` | Analyse and classify the command; record execution status, test summary, snapshot after, fingerprint. Detect HEAD movement. If the condition flips to `Looping`, add a one-line note. | `additionalContext` (rare); `systemMessage` for an ungated HEAD move |
+| PostToolUse `Edit\|Write\|MultiEdit\|NotebookEdit` | Record the edit, its hash, and module references for test files. Detect revert cycles. | — |
+| PreToolUse `Bash\|PowerShell\|Edit\|Write\|MultiEdit\|NotebookEdit` | Record the pre-run snapshot of verification/probe candidates. **Commit gate** for gated, ambiguous or compound commit lines (§4.4.4): `gate(commit)` returns allow, `deny` (with the missing evidence and repairs), or `ask`. Protect the store path and `.lambda-core.json`. | `permissionDecision` |
 | Stop | If the final message claims completion (a heuristic phrase match) or contains a completion report, run `gate(complete)`. If the gate fails and this turn hasn't been blocked yet, block with repairs. A turn that edits files without claiming completion is recorded but not gated, so mid-task turns aren't interrupted [Decision]. Uses `last_assistant_message`, falling back to the transcript [Fact]. | `decision: "block"` + reason |
-| SubagentStop (`independent-reviewer`) | Record the `review` event from the reviewer's own transcript. | — |
+| SubagentStop (`independent-reviewer`) | Parse the verdict and Evidence lines; read the reviewer's `Read` calls from its host-written transcript; validate (§4.4.3). | — |
+
+**Observed tools and gaps** [Fact, live session 2026-12-09, Claude Code 2.1.332]:
+- The session's init tool list contains `Edit`, `Write` and `NotebookEdit`, and **no `MultiEdit`**. The matchers include `MultiEdit` for hosts that still provide it; its handling is covered by tests, not by a live run.
+- `PowerShell` (Windows) is matched. It is recorded, but its commands never count as evidence.
+- Edits made by subagents fire the same hooks with `agent_id` and are observed.
+- Changes made by MCP tools, `Workflow`/background agents outside the hooked tools, `Monitor`-driven background commands, or other processes are visible **only** through the worktree snapshot.
 
 **Strictness** (set with `.lambda-core.json` `level` or `LAMBDA_CORE_LEVEL`). The default is **`observe`** [Decision]:
 
@@ -250,8 +408,51 @@ or `Cannot verify: <reason>`. Lines that cite commands with no matching event ar
 
 - **Kernel API**: the ESM exports in §5.1. They are documented and versioned with the plugin.
 - **CLI**: `node bin/lambda-core.mjs status | why | replay <events.jsonl>`. `replay` folds a recorded event log deterministically, for tests and evaluation.
-- **Config**: `.lambda-core.json` → `{ level, verification: {class, patterns}, probes: {patterns}, parameters: {...} }`.
+- **Config**: `.lambda-core.json`. Every value is validated. Problems are reported to the user at SessionStart and to the attestation log; valid parts still apply.
+
+  | Key | Default |
+  |---|---|
+  | `level` | `observe` |
+  | `failurePolicy` | `open` (an invalid value means `closed`) |
+  | `verification` | `["test"]`, or `{ mode: any\|all, classes, criteria: { test: { requireSummary, minTests } } }` |
+  | `patterns` | `{ test, typecheck, lint, build, probe, vcs, targetedProbe }`, regex strings matched per simple command |
+  | `testFiles` | `[]` |
+  | `parameters` | `{ nRepeat, nChurn, nEscalate }` |
+  | `snapshot` | `{ required, maxPaths, maxBytes, timeoutMs }` |
+  | `commitGate` | `{ ambiguous: ask\|deny\|allow, gated: [...] }` |
+
+  `LAMBDA_CORE_LEVEL` and `LAMBDA_CORE_FAILURE_POLICY` override the file.
 - **No MCP server in v1** [Decision]. Neither parent's agents ever called theirs. Add one only if Cursor's missing per-turn injection makes it necessary and the evaluation supports it.
+
+### 6.4 Failure policy [Decision, 0.3.1]
+
+When Lambda Core's own code fails, the failure is classified, recorded, and handled by `failurePolicy`. It is **never** reported as successful enforcement. The failure kinds:
+
+| Kind | Example |
+|---|---|
+| `invalid-input` | unparseable payload, no `session_id` |
+| `invalid-config` | unparseable or invalid `.lambda-core.json` |
+| `corrupt-state` | the event log cannot be folded |
+| `storage-unavailable` | the store cannot be read or written |
+| `parser-error` | command or report analysis threw |
+| `snapshot-failure` | the snapshot code threw (an *incomplete* snapshot is evidence, not a failure) |
+| `internal` | anything else |
+
+| Situation | `open` (default) | `closed` |
+|---|---|---|
+| A possible commit/push could not be evaluated | the action proceeds; at `advise`/`enforce` the user gets a `systemMessage` that enforcement was **not** applied | `ask`: the user decides |
+| A completion claim could not be evaluated | proceeds; the user is told | blocked once with an explanation; never twice (`stop_hook_active`) |
+| Other hooks | proceed; recorded | proceed; recorded |
+| Unreadable event-log records | evaluated without them; warning in the verdict | `STATE_INTEGRITY` → `ask` |
+
+- `closed` never returns `deny`, so a broken installation cannot permanently block the user.
+- `observe` never outputs anything, under either policy.
+- When the payload is unparseable, the project config is located from the hook's working directory, which the host sets to the project.
+
+**What no policy can guarantee** [Fact, Claude Code hooks reference]:
+- A hook that cannot start, is killed, or times out is handled by the host, and on most events the action then proceeds.
+- `"onFailure": "block"` (Claude Code ≥ 2.1.295) makes such failures block `PreToolUse`. Lambda Core does not set it by default, because a missing `node` would then block every Bash call. It is documented as an opt-in.
+- `Stop` and `SubagentStop` ignore `onFailure`.
 
 ## 7. Emporium integration
 
@@ -353,9 +554,25 @@ Rules from `AGENTS.md` still apply:
 | 5 | Cursor / Grok adapter (degraded tier) | Parity table in §7 verified on the current host version |
 | 6 | Operators module ablation (R6) | Promote or keep experimental, according to the §8 rules |
 
+### 10.1 Known bypass surfaces (0.3.1) [Fact]
+
+These are the paths by which an agent can still reach a finalisation outcome that the evidence does not support. Each is either detected and reported, or documented as out of scope.
+
+| Surface | Status |
+|---|---|
+| Commit via a script, `make` target, git alias, git hook, IDE, or a non-Bash tool | Not gated. HEAD movement during a Bash call that visibly runs no git is detected and reported afterwards. |
+| Commit-creating git ops not in `commitGate.gated` (`merge`, `rebase`, `cherry-pick`, `am`, `pull`) | Not gated by default; configurable. |
+| A fake test definition that prints a valid summary (`"test": "echo '# pass 1'"`) | Accepted if it pre-dates the task. Changing it after a failure is a tamper risk. |
+| A probe that names the changed module but asserts nothing meaningful | Accepted (relation, not quality: §4.4.2). Measured by R5. |
+| Changes to git-ignored files after verification | Not in the snapshot. |
+| A reviewer prompted with the author's rationale | Not detectable. |
+| The agent writes `.lambda-core.json` through an unrecognisable command | Mid-session lowering is ignored (ratchet). A raised level applies. |
+| Hook not executed (killed, timeout, missing `node`) | Host behaviour; opt-in `onFailure: "block"` for PreToolUse. |
+| A completion claim that the phrase heuristic does not detect | Not gated at Stop. A commit is still gated. |
+
 ## 11. Open questions
 
 1. **Second host target.** Legacy Cursor or Grok Build? It depends on verifying the rename and Grok's support for Claude Code plugins.
 2. **Different-model reviewer.** Can the reviewer run on a different model family through the host, or only a fresh-context same-model agent?
-3. **Probe classification.** Should `probe` patterns be built in, configured per project, or both?
+3. **Probe classification.** Built-in candidate patterns plus per-project `probe` and `targetedProbe` patterns are implemented (0.3.1). Open: whether relation-by-reference (§4.4.2) agrees with human labels (R5).
 4. **Release threshold.** What result in R1/R2 justifies changing the default from `observe` to `advise`?
