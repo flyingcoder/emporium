@@ -10,7 +10,7 @@ import {
 } from '../lib/kernel/index.mjs';
 import { loadConfig } from '../lib/runtime/config.mjs';
 import { home, latestSession, loadState } from '../lib/runtime/store.mjs';
-import { snapshot } from '../lib/runtime/worktree.mjs';
+import { snapshot, treeOf } from '../lib/runtime/worktree.mjs';
 
 const [, , cmd = 'status', ...rest] = process.argv;
 const opt = (name) => {
@@ -28,7 +28,7 @@ function resolveSession(cwd) {
 function summary(s, ctx, cfg) {
   const label = primaryLabel(s, ctx);
   const conds = conditions(s, ctx);
-  const commit = gate(s, 'commit', { tree: ctx.tree });
+  const commit = gate(s, 'commit', ctx);
   const lines = [
     `Lambda Core ${KERNEL_VERSION} · level: ${cfg.level}${cfg.file ? ` (${cfg.file})` : ' (default)'}`,
     `Condition: ${label}`,
@@ -36,7 +36,10 @@ function summary(s, ctx, cfg) {
   for (const c of conds) lines.push(`  - ${c.id}: ${JSON.stringify(c.details)}`);
   lines.push(`Turn ${s.turn} · ${s.editsTotal} edits · ${s.commandLog.length} commands observed`);
   lines.push(`Last passing verification: ${s.lastVerify ? `\`${s.lastVerify.cmd}\`` : 'none'}`);
-  lines.push(`Last probe: ${s.lastProbe ? `\`${s.lastProbe.cmd}\`` : 'none'}`);
+  lines.push(`Last probe: ${s.lastProbe ? `\`${s.lastProbe.cmd}\` (targets ${s.lastProbe.related})` : 'none'}${s.lastProbeCandidate && (!s.lastProbe || s.lastProbeCandidate.seq > s.lastProbe.seq) ? ` · last candidate \`${s.lastProbeCandidate.cmd}\` not counted: ${s.lastProbeCandidate.reason}` : ''}`);
+  for (const [cls, r] of Object.entries(s.verifyRuns || {})) lines.push(`  ${cls}: \`${r.cmd}\` → ${r.status}${r.reason ? ` (${r.reason})` : ''}`);
+  if (ctx.tree && !ctx.tree.complete) lines.push(`Worktree snapshot: incomplete (${ctx.tree.reason})`);
+  if (s.lastReview) lines.push(`Last review: ${s.lastReview.verdict}${s.lastReview.reasons && s.lastReview.reasons.length ? ` (${s.lastReview.reasons.join(', ')})` : ''}`);
   lines.push(`Commit gate now: ${commit.decision}`);
   for (let i = 0; i < commit.missing.length; i++) lines.push(`  - ${commit.missing[i].message} → ${commit.repairs[i]}`);
   lines.push(
@@ -70,7 +73,16 @@ if (cmd === 'replay') {
     console.error('usage: lambda-core replay <events.jsonl> [--json]');
     process.exit(2);
   }
-  const events = readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const events = [];
+  let malformed = 0;
+  for (const l of readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
+    try {
+      events.push(JSON.parse(l));
+    } catch {
+      malformed++;
+    }
+  }
+  if (malformed) console.error(`warning: ${malformed} unreadable line(s) skipped`);
   const s = fold(events);
   const out = { label: primaryLabel(s), conditions: conditions(s), commitGate: gate(s, 'commit'), turn: s.turn };
   console.log(rest.includes('--json') ? JSON.stringify(out, null, 2) : summary(s, {}, { level: 'replay' }));
@@ -84,7 +96,7 @@ if (!sessionId) {
 }
 const cfg = loadConfig(cwd);
 const { state } = loadState(sessionId, cfg.params);
-const ctx = { tree: snapshot(cwd) };
+const ctx = { tree: treeOf(snapshot(cwd, cfg.snapshot)), failurePolicy: cfg.failurePolicy };
 
 if (cmd === 'status') {
   console.log(summary(state, ctx, cfg));
@@ -92,7 +104,7 @@ if (cmd === 'status') {
   const d = lastDecision(sessionId);
   if (!d) console.log('Lambda Core: no gate decision recorded in this session yet.');
   else console.log(`Last gate decision (${d.gate}, turn ${d.turn}): ${d.decision}${d.missing?.length ? ` — missing: ${d.missing.join(', ')}` : ''}`);
-  console.log(explain(gate(state, 'complete', { tree: ctx.tree, report: state.lastReport })));
+  console.log(explain(gate(state, 'complete', { ...ctx, report: state.lastReport })));
 } else {
   console.error(`unknown command: ${cmd}`);
   process.exit(2);

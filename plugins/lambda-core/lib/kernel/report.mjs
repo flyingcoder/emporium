@@ -28,6 +28,24 @@ export function citationCandidates(rawItem) {
   return [...new Set([c, lead].filter(Boolean))];
 }
 
+/** Split report items on `;`, but never inside a backtick span (commands contain `;`). */
+export function splitItems(text) {
+  const out = [];
+  let cur = '';
+  let tick = false;
+  for (const ch of String(text)) {
+    if (ch === '`') tick = !tick;
+    if (ch === ';' && !tick) {
+      out.push(cur.trim());
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  out.push(cur.trim());
+  return out.filter(Boolean);
+}
+
 export function parseReport(text) {
   const r = { present: false, verified: [], probes: [], open: [], cannotVerify: null, cites: { verified: [], probes: [] } };
   for (const raw of String(text || '').split(/\r?\n/)) {
@@ -36,7 +54,7 @@ export function parseReport(text) {
     if (!m) continue;
     r.present = true;
     const key = m[1].toLowerCase();
-    const rawItems = m[2].split(/\s*;\s*/).filter((x) => x.trim() && !NONE.test(clean(x)));
+    const rawItems = splitItems(m[2]).filter((x) => x.trim() && !NONE.test(clean(x)));
     const items = rawItems.map(clean);
     if (key === 'verified') {
       r.verified.push(...items);
@@ -64,4 +82,48 @@ export function detectCompletionClaim(text) {
   const t = String(text || '');
   if (parseReport(t).present) return true;
   return CLAIM.some((re) => re.test(t));
+}
+
+const VERDICT_RE = /^\s*(?:[-*]\s*)?(?:\*\*)?verdict(?:\*\*)?\s*:\s*(?:\*\*)?\s*(pass|fail)\b/im;
+
+/**
+ * Parse the independent reviewer's structured block (agents/independent-reviewer.md):
+ *   Verdict: pass | fail
+ *   Evidence:
+ *   - <command you ran> → <result>
+ * Returns { verdict: 'pass'|'fail'|'none', cites: [command], structured }.
+ * SELF-REPORTED: every cited command is cross-checked against the reviewer's observed commands.
+ */
+export function parseReviewerVerdict(text) {
+  const t = String(text || '');
+  const m = t.match(VERDICT_RE);
+  const verdict = m ? m[1].toLowerCase() : 'none';
+  const cites = [];
+  const lines = t.split(/\r?\n/);
+  let inEvidence = false;
+  for (const raw of lines) {
+    const line = raw.replace(/\*\*/g, '');
+    if (/^\s*evidence\s*:/i.test(line)) {
+      inEvidence = true;
+      const rest = line.replace(/^\s*evidence\s*:\s*/i, '');
+      if (rest.trim()) cites.push(...citeOf(rest));
+      continue;
+    }
+    if (!inEvidence) continue;
+    if (/^\s*(findings|verdict)\s*:/i.test(line)) {
+      inEvidence = false;
+      continue;
+    }
+    const item = line.match(/^\s*[-*]\s+(.*)$/);
+    if (item) cites.push(...citeOf(item[1]));
+    else if (line.trim()) inEvidence = false;
+  }
+  return { verdict, cites: cites.filter(Boolean), structured: !!m && cites.length > 0 };
+}
+
+function citeOf(item) {
+  const tick = item.match(/`([^`]+)`/);
+  if (tick) return [tick[1].trim()];
+  const cmd = item.split(/\s+(?:→|->|=>|—)\s+/)[0].trim();
+  return cmd ? [cmd] : [];
 }

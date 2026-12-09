@@ -1,5 +1,7 @@
 // Conditions: deterministic predicates over the folded state (SPEC §4.2).
-// ctx.tree is the current worktree snapshot (or null when unavailable).
+// ctx.tree is the current worktree snapshot: { id, complete, reason } (or a bare id), or undefined.
+
+import { treeId } from './evidence.mjs';
 
 export const PRECEDENCE = ['Looping', 'Conflicting', 'Unverified', 'Uncertain'];
 
@@ -18,13 +20,15 @@ export function isStale(s, ctx = {}) {
   if (s.editsTotal === 0 && !s.lastVerify) return false; // nothing changed yet
   if (!s.lastVerify) return s.editsTotal > 0;
   if (s.lastEditSeq > s.lastVerify.seq) return true;
-  if (ctx.tree && s.lastVerify.tree && ctx.tree !== s.lastVerify.tree) return true;
+  const cur = treeId(ctx.tree);
+  if (cur && s.lastVerify.tree && cur !== s.lastVerify.tree) return true;
   return false;
 }
 
 export function isResolved(s, ctx = {}) {
   if (s.resolvedSeq < 0 || s.lastEditSeq > s.resolvedSeq) return false;
-  if (ctx.tree && s.resolvedTree && ctx.tree !== s.resolvedTree) return false;
+  const cur = treeId(ctx.tree);
+  if (cur && s.resolvedTree && cur !== s.resolvedTree) return false;
   return true;
 }
 

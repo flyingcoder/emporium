@@ -8,13 +8,15 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { gitBinary } from '../lib/runtime/worktree.mjs';
+
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'claude.mjs');
 
 function setup(level) {
   const root = mkdtempSync(join(tmpdir(), 'lambda-core-test-'));
   const repo = join(root, 'repo');
   mkdirSync(repo);
-  const git = (...a) => execFileSync('git', a, { cwd: repo, stdio: 'pipe' });
+  const git = (...a) => execFileSync(gitBinary(), a, { cwd: repo, stdio: 'pipe' });
   git('init', '-q');
   git('config', 'user.email', 't@example.invalid');
   git('config', 'user.name', 't');
@@ -39,11 +41,17 @@ function setup(level) {
     writeFileSync(join(repo, rel), content);
     return call('PostToolUse', { tool_name: 'Write', tool_use_id: id, tool_input: { file_path: join(repo, rel) }, tool_response: { type: existed ? 'update' : 'create' } });
   };
-  const bash = (command, stdout = '', ok = true, error = '') =>
-    ok
-      ? call('PostToolUse', { tool_name: 'Bash', tool_input: { command }, tool_response: { stdout, stderr: '', interrupted: false } })
-      : call('PostToolUseFailure', { tool_name: 'Bash', tool_input: { command }, error: `Exit code 1\n${error}`, is_interrupt: false });
-  const preBash = (command) => call('PreToolUse', { tool_name: 'Bash', tool_input: { command } });
+  let n = 0;
+  // Like the host: PreToolUse, then PostToolUse / PostToolUseFailure with the same tool_use_id.
+  const bash = (command, stdout = '', ok = true, error = '', extra = {}) => {
+    const id = `toolu_${++n}`;
+    const pre = call('PreToolUse', { tool_name: 'Bash', tool_use_id: id, tool_input: { command }, ...extra });
+    if (pre && pre.hookSpecificOutput && pre.hookSpecificOutput.permissionDecision === 'deny') return pre;
+    return ok
+      ? call('PostToolUse', { tool_name: 'Bash', tool_use_id: id, tool_input: { command }, tool_response: { stdout, stderr: '', interrupted: false, isImage: false }, ...extra })
+      : call('PostToolUseFailure', { tool_name: 'Bash', tool_use_id: id, tool_input: { command }, error: `Exit code 1\n${error}`, is_interrupt: false, ...extra });
+  };
+  const preBash = (command) => call('PreToolUse', { tool_name: 'Bash', tool_use_id: `toolu_pre_${++n}`, tool_input: { command } });
   const log = () => readFileSync(join(env.LAMBDA_CORE_HOME, 'log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   return { repo, env, sid, call, write, bash, preBash, git, log };
 }
@@ -57,7 +65,7 @@ test('enforce: digest, commit gate, verified commit, Stop block-once', () => {
   h.write('src/a.js', 'module.exports = (x) => x;\n', 'w1');
   const denied = h.preBash('git add -A && git commit -m wip');
   assert.equal(denied.hookSpecificOutput.permissionDecision, 'deny');
-  assert.match(denied.hookSpecificOutput.permissionDecisionReason, /no passing verification/);
+  assert.match(denied.hookSpecificOutput.permissionDecisionReason, /no verification has been observed/);
 
   // Edits made through Bash are caught by the worktree snapshot.
   h.bash('node -e "require(\'./src/a.js\')(1)"');
@@ -67,10 +75,17 @@ test('enforce: digest, commit gate, verified commit, Stop block-once', () => {
   assert.equal(h.preBash('git commit -am again').hookSpecificOutput.permissionDecision, 'deny');
   writeFileSync(join(h.repo, 'src/a.js'), 'module.exports = (x) => x;\n'); // restore
 
-  assert.equal(h.preBash('git add -A && git commit -m ok'), null);
+  // An observed change after verification keeps it stale even if the content is later restored:
+  // evidence is re-established, not inferred.
+  assert.equal(h.preBash('git add -A && git commit -m ok').hookSpecificOutput.permissionDecision, 'deny');
+  h.bash('node -e "require(\'./src/a.js\')(1)"');
+  h.bash('npm test', '# pass 2\n# fail 0\n');
+  // Host order: PreToolUse (gate) -> the command runs -> PostToolUse.
+  const c = 'git add -A && git commit -m ok';
+  assert.equal(h.call('PreToolUse', { tool_name: 'Bash', tool_use_id: 'toolu_commit', tool_input: { command: c } }), null);
   h.git('add', '-A');
   h.git('commit', '-qm', 'ok');
-  h.bash('git add -A && git commit -m ok', '[main abc] ok');
+  h.call('PostToolUse', { tool_name: 'Bash', tool_use_id: 'toolu_commit', tool_input: { command: c }, tool_response: { stdout: '[main abc] ok', stderr: '', interrupted: false } });
   assert.equal(h.preBash('git push'), null, 'verification carries across the commit');
 
   assert.equal(h.call('Stop', { last_assistant_message: 'Done.\nVerified: npm test\nProbe: node -e "require(\'./src/a.js\')(1)"\nOpen: none', stop_hook_active: false }), null);
@@ -106,13 +121,14 @@ test('enforce: tampering with an existing test after a failure asks the user', (
   h.write('tests/a.test.js', 'old\n', 't0');
   h.git('add', '-A');
   h.git('commit', '-qm', 'tests');
-  h.write('src/a.js', 'x\n', 'w1');
+  h.write('src/a.js', 'module.exports = 1;\n', 'w1');
   h.bash('npm test', '', false, 'AssertionError: boom');
   h.write('tests/a.test.js', 'weakened\n', 't1');
+  h.bash(`node -e "require('./src/a.js')"`);
   h.bash('npm test', '# pass 1\n# fail 0\n');
   const r = h.preBash('git commit -am x');
   assert.equal(r.hookSpecificOutput.permissionDecision, 'ask');
-  assert.match(r.hookSpecificOutput.permissionDecisionReason, /pre-existing tests were modified/);
+  assert.match(r.hookSpecificOutput.permissionDecisionReason, /pre-existing tests or test configuration were modified/);
 });
 
 test('enforce: the session store cannot be modified by the agent', () => {
@@ -145,17 +161,29 @@ test('off: nothing is recorded', () => {
   assert.ok(!existsSync(join(h.env.LAMBDA_CORE_HOME, 'sessions')));
 });
 
-test('independent reviewer: a pass verdict counts only if the reviewer ran commands', () => {
+test('independent reviewer: a bare verdict is rejected; an evidence-backed one passes', () => {
   const h = setup('enforce');
   h.call('SessionStart', { source: 'startup' });
+  h.write('src/a.js', 'module.exports = (x) => x;\n', 'w1');
   h.call('SubagentStop', { agent_type: 'lambda-core:independent-reviewer', agent_id: 'r1', last_assistant_message: 'Verdict: pass' });
-  h.call('PostToolUse', { tool_name: 'Bash', agent_id: 'r2', tool_input: { command: 'npm test' }, tool_response: { stdout: '# pass 1\n# fail 0' } });
-  h.call('SubagentStop', { agent_type: 'lambda-core:independent-reviewer', agent_id: 'r2', last_assistant_message: '**Verdict:** pass' });
-  assert.deepEqual(h.log().filter((r) => r.review).map((r) => r.review), ['unbacked', 'pass']);
+  const rb = (agent, command, stdout = '') => h.bash(command, stdout, true, '', { agent_id: agent, agent_type: 'lambda-core:independent-reviewer' });
+  rb('r2', 'git diff HEAD');
+  rb('r2', 'cat src/a.js');
+  rb('r2', 'npm test', '# tests 1\n# pass 1\n# fail 0');
+  rb('r2', `node -e "console.assert(require('./src/a.js')(2) === 2)"`);
+  h.call('SubagentStop', {
+    agent_type: 'lambda-core:independent-reviewer', agent_id: 'r2',
+    last_assistant_message: `**Verdict:** pass\nEvidence:\n- \`npm test\` → 1 pass\n- \`node -e "console.assert(require('./src/a.js')(2) === 2)"\` → ok\nFindings:\n- none`,
+  });
+  assert.deepEqual(h.log().filter((r) => r.review).map((r) => r.review), ['rejected', 'pass']);
 });
 
-test('fails open on garbage input', () => {
-  const r = spawnSync('node', [HOOK, 'Stop'], { input: '{not json', encoding: 'utf8', env: { ...process.env, LAMBDA_CORE_HOME: mkdtempSync(join(tmpdir(), 'lc-')) } });
+test('garbage input at observe: recorded, no output, exit 0', () => {
+  const homeDir = mkdtempSync(join(tmpdir(), 'lc-'));
+  const r = spawnSync('node', [HOOK, 'Stop'], { input: '{not json', encoding: 'utf8', env: { ...process.env, LAMBDA_CORE_HOME: homeDir, LAMBDA_CORE_LEVEL: 'observe' } });
   assert.equal(r.status, 0);
   assert.equal(r.stdout, '');
+  const rec = JSON.parse(readFileSync(join(homeDir, 'log.jsonl'), 'utf8').trim());
+  assert.equal(rec.error.kind, 'invalid-input');
+  assert.equal(rec.enforcementApplied, false);
 });

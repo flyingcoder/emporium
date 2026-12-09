@@ -1,7 +1,7 @@
 {
   "name": "lambda-core",
-  "version": "0.3.0",
-  "description": "Lambda Core: evidence-gated completion for coding agents — observes edits and commands, detects loops and conflicts, and gates done-claims and commits on executed verification.",
+  "version": "0.3.1",
+  "description": "Lambda Core: evaluates observable development activity (edits, commands, host-reported exit statuses, commits) and applies evidence-based controls to completion claims and observed git commits; detects loops and conflicts.",
   "author": {
     "name": "flyingcoder"
   },

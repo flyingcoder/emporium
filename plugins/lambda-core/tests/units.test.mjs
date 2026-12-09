@@ -35,9 +35,11 @@ test('classifyCommand: compound commands take the strongest class', () => {
 });
 
 test('classifyCommand: piped output hides exit status unless pipefail', () => {
-  assert.deepEqual(classifyCommand('npm test 2>&1 | tail -20'), { cls: 'test', piped: true });
-  assert.deepEqual(classifyCommand('set -o pipefail; npm test | tail -20'), { cls: 'test', piped: false });
-  assert.deepEqual(classifyCommand('npm test || true'), { cls: 'test', piped: false });
+  const pick = ({ cls, piped, attributable }) => ({ cls, piped, attributable });
+  assert.deepEqual(pick(classifyCommand('npm test 2>&1 | tail -20')), { cls: 'test', piped: true, attributable: false });
+  assert.deepEqual(pick(classifyCommand('set -o pipefail; npm test | tail -20')), { cls: 'test', piped: false, attributable: true });
+  // `|| true` hides the test's exit status: not attributable.
+  assert.deepEqual(pick(classifyCommand('npm test || true')), { cls: 'test', piped: false, attributable: false });
 });
 
 test('classifyCommand: project patterns extend the built-ins', () => {
@@ -69,14 +71,22 @@ test('fingerprint is stable across volatile details and differs across failures'
 });
 
 test('parseTestSummary: jest/vitest, node:test, pytest, cargo, go', () => {
-  assert.deepEqual(parseTestSummary('Tests:       1 failed, 3 passed, 4 total'), { passed: 3, failed: 1, collected: 4 });
-  assert.deepEqual(parseTestSummary(' Tests  5 passed (5)'), { passed: 5, failed: 0, collected: 5 });
-  assert.deepEqual(parseTestSummary('# tests 3\n# pass 3\n# fail 0'), { passed: 3, failed: 0, collected: 3 });
-  assert.deepEqual(parseTestSummary('==== 2 failed, 10 passed in 0.31s ===='), { passed: 10, failed: 2, collected: 12 });
-  assert.deepEqual(parseTestSummary('===== no tests ran in 0.01s ====='), { passed: 0, failed: 0, collected: 0 });
-  assert.deepEqual(parseTestSummary('test result: ok. 5 passed; 0 failed; 0 ignored'), { passed: 5, failed: 0, collected: 5 });
+  const pick = (r) => r && { passed: r.passed, failed: r.failed, collected: r.collected };
+  assert.deepEqual(pick(parseTestSummary('Tests:       1 failed, 3 passed, 4 total')), { passed: 3, failed: 1, collected: 4 });
+  assert.deepEqual(pick(parseTestSummary(' Tests  5 passed (5)')), { passed: 5, failed: 0, collected: 5 });
+  assert.deepEqual(pick(parseTestSummary('# tests 3\n# pass 3\n# fail 0')), { passed: 3, failed: 0, collected: 3 });
+  assert.deepEqual(pick(parseTestSummary('==== 2 failed, 10 passed in 0.31s ====')), { passed: 10, failed: 2, collected: 12 });
+  assert.deepEqual(pick(parseTestSummary('===== no tests ran in 0.01s =====')), { passed: 0, failed: 0, collected: 0 });
+  assert.deepEqual(pick(parseTestSummary('test result: ok. 5 passed; 0 failed; 0 ignored')), { passed: 5, failed: 0, collected: 5 });
   assert.equal(parseTestSummary('ok  \tgithub.com/x/y\t0.1s').failed, 0);
   assert.equal(parseTestSummary('hello world'), null);
+  // node >= 20 default (spec) reporter, as printed by node 26 when not on a TTY.
+  const spec = parseTestSummary('✔ basic (0.8ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\n');
+  assert.deepEqual(pick(spec), { passed: 1, failed: 0, collected: 1 });
+  assert.equal(spec.ambiguous, false);
+  assert.equal(parseTestSummary('ℹ tests 3\nℹ pass 2\nℹ fail 1').failed, 1);
+  // A pass line whose fail line was filtered out is ambiguous.
+  assert.equal(parseTestSummary('ℹ tests 3\nℹ pass 3').ambiguous, true);
 });
 
 test('parseReport', () => {
