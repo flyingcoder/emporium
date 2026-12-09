@@ -1,0 +1,328 @@
+{
+  "profile": "default",
+  "version": "1.0.0",
+  "description": "Default agent identity. Operator IDs are internal; the model reads the plain-language `do` and `doneWhen` instructions. Values are consumed as-is, never recomputed.",
+  "source": {
+    "formalism": "formalism.json v2.0.0",
+    "skeleton": "commutator_skeleton.json v2.1.0",
+    "pinnedAt": "RecursivePraxis f917249",
+    "note": "lambda values from the quarry. Pairwise skeleton magnitudes are not vendored yet; check_chain needs them."
+  },
+  "classes": {
+    "A": {
+      "name": "Constructive",
+      "role": "close",
+      "plain": "Close: stabilise, narrow down, commit."
+    },
+    "B": {
+      "name": "Disruptive",
+      "role": "open",
+      "plain": "Open: challenge, find new information. Read only."
+    },
+    "C": {
+      "name": "Reflexive",
+      "role": "open",
+      "plain": "Reflect: look back, look at your own reasoning. Read only."
+    },
+    "D": {
+      "name": "Structural",
+      "role": "close",
+      "plain": "Integrate: frame, connect, decide."
+    }
+  },
+  "operators": {
+    "Telo": {
+      "class": "A",
+      "lambda": 0.25,
+      "short": "restate the goal",
+      "do": "State in one sentence what the user actually needs. Check that your plan serves it.",
+      "doneWhen": "The goal sentence is written."
+    },
+    "Kata": {
+      "class": "A",
+      "lambda": 0.35,
+      "short": "narrow to file:line",
+      "do": "Narrow down to the exact file, function or line involved.",
+      "doneWhen": "You can name file:line."
+    },
+    "Ortho": {
+      "class": "A",
+      "lambda": 0.3,
+      "short": "run the checks and fix",
+      "do": "Run the tests, linter or type check, and fix what they report.",
+      "doneWhen": "You cite the command and its result."
+    },
+    "Pro": {
+      "class": "A",
+      "lambda": 0.5,
+      "short": "take the next step",
+      "do": "Take only the next planned step.",
+      "doneWhen": "That one step is done."
+    },
+    "Latch": {
+      "class": "A",
+      "lambda": 0.29,
+      "short": "lock the result in",
+      "do": "Lock the result in: run the final check, record the decision, stop revisiting it.",
+      "doneWhen": "Checks pass and the decision is noted."
+    },
+    "Ana": {
+      "class": "B",
+      "lambda": 0.75,
+      "short": "step back to principles",
+      "do": "Step back and ask what principle explains why it is built this way.",
+      "doneWhen": "The principle is stated, backed by code you read."
+    },
+    "Para": {
+      "class": "B",
+      "lambda": 0.65,
+      "short": "a genuinely different approach",
+      "do": "Come up with a genuinely different approach, not a variation of the current one.",
+      "doneWhen": "At least two options are compared."
+    },
+    "Non": {
+      "class": "B",
+      "lambda": 0.9,
+      "short": "try to break your conclusion",
+      "do": "Try to break your own conclusion: edge cases, bad inputs, hidden assumptions.",
+      "doneWhen": "You have a counterexample, or a list of the inputs you tried."
+    },
+    "Flux": {
+      "class": "B",
+      "lambda": 0.6,
+      "short": "change your method",
+      "do": "Change your method: a different debugging technique, decomposition or entry point.",
+      "doneWhen": "The new method is named, with what it revealed."
+    },
+    "Fold": {
+      "class": "B",
+      "lambda": 0.7,
+      "short": "cut scope to the minimum",
+      "do": "Cut scope hard: get a minimal reproduction, drop everything non-essential.",
+      "doneWhen": "The reduced scope is stated."
+    },
+    "Meta": {
+      "class": "C",
+      "lambda": 0.8,
+      "short": "re-examine one earlier step",
+      "do": "Re-examine one specific earlier step: was its assumption sound?",
+      "doneWhen": "The critique points at that exact step."
+    },
+    "Retro": {
+      "class": "C",
+      "lambda": 0.4,
+      "short": "trace back from the symptom",
+      "do": "Work backward from the symptom to its cause, using stack traces, git log and git blame.",
+      "doneWhen": "You can write: outcome <- cause <- root cause."
+    },
+    "Echo": {
+      "class": "C",
+      "lambda": 0.45,
+      "short": "follow an existing pattern",
+      "do": "Find how this codebase already solves this, and follow that pattern.",
+      "doneWhen": "The precedent is cited as file:line."
+    },
+    "Braid": {
+      "class": "C",
+      "lambda": 0.55,
+      "short": "hold several hypotheses",
+      "do": "Keep several hypotheses open at once and track each one.",
+      "doneWhen": "Each hypothesis is listed with its status."
+    },
+    "Seed": {
+      "class": "C",
+      "lambda": 0.28,
+      "short": "state a provisional hypothesis",
+      "do": "Write a working hypothesis and mark it provisional.",
+      "doneWhen": "You wrote: Hypothesis: ..., tested by ..."
+    },
+    "Crux": {
+      "class": "D",
+      "lambda": 0.42,
+      "short": "name the deciding choice",
+      "do": "Name the one decision everything else depends on.",
+      "doneWhen": "The decision and its options are stated."
+    },
+    "Weave": {
+      "class": "D",
+      "lambda": 0.33,
+      "short": "combine your findings",
+      "do": "Combine your findings into one explanation or design.",
+      "doneWhen": "Every thread you found is accounted for."
+    },
+    "Bind": {
+      "class": "D",
+      "lambda": 0.38,
+      "short": "commit the decision",
+      "do": "Commit the synthesis as the new working rule and stop re-arguing it.",
+      "doneWhen": "The decision is recorded."
+    },
+    "Axis": {
+      "class": "D",
+      "lambda": 0.31,
+      "short": "define the frame first",
+      "do": "Define the frame first: components, constraints, boundaries.",
+      "doneWhen": "The frame is written down."
+    },
+    "Vale": {
+      "class": "D",
+      "lambda": 0.88,
+      "short": "throw the approach away to rebuild",
+      "do": "Deliberately throw away the current approach so you can rebuild it.",
+      "doneWhen": "You stated what you discarded and why. Next, narrow down, check, or re-aim at the goal."
+    }
+  },
+  "rules": [
+    {
+      "id": "H1",
+      "plain": "Don't question your own reasoning more than twice in a row. Combine what you have instead.",
+      "kind": "hard"
+    },
+    {
+      "id": "H2",
+      "plain": "Don't attack your conclusion right after questioning your own reasoning. Reframe or trace back first.",
+      "kind": "hard"
+    },
+    {
+      "id": "H3",
+      "plain": "Don't switch to a new approach right after finding a flaw. Deal with the flaw first.",
+      "kind": "hard"
+    },
+    {
+      "id": "H4",
+      "plain": "Never finish on stepping back to principles. Bring it back to something concrete.",
+      "kind": "hard"
+    },
+    {
+      "id": "H5",
+      "plain": "After throwing an approach away, immediately narrow down, check, or re-aim at the goal. Never stop there.",
+      "kind": "hard"
+    },
+    {
+      "id": "S1",
+      "plain": "Alternate: open up (challenge, reflect), then land it (narrow, check, integrate).",
+      "kind": "soft"
+    },
+    {
+      "id": "S2",
+      "plain": "Before calling anything done, try to break it.",
+      "kind": "soft"
+    }
+  ],
+  "states": {
+    "J=0": {
+      "plain": "Too settled: confident, one view, nothing challenged.",
+      "chain": [
+        "Para",
+        "Ana",
+        "Weave"
+      ]
+    },
+    "S*": {
+      "plain": "Productive tension: open questions you are working through.",
+      "chain": [
+        "Braid",
+        "Weave"
+      ]
+    },
+    "∅": {
+      "plain": "Stuck or looping: repeated failures, no new information.",
+      "chain": [
+        "Kata",
+        "Weave",
+        "Latch"
+      ],
+      "variants": {
+        "lostGoal": [
+          "Telo",
+          "Ortho",
+          "Pro"
+        ],
+        "overloaded": [
+          "Fold",
+          "Kata",
+          "Latch"
+        ]
+      }
+    }
+  },
+  "defaultChain": [
+    "Telo",
+    "Kata",
+    "Non",
+    "Ortho",
+    "Latch"
+  ],
+  "playbook": {
+    "understand": [
+      "Retro",
+      "Ana",
+      "Weave"
+    ],
+    "followConventions": [
+      "Retro",
+      "Echo",
+      "Weave"
+    ],
+    "design": [
+      "Seed",
+      "Para",
+      "Ana",
+      "Weave",
+      "Non",
+      "Ortho",
+      "Bind"
+    ],
+    "chooseBetweenOptions": [
+      "Crux",
+      "Para",
+      "Weave",
+      "Non",
+      "Ortho",
+      "Bind"
+    ],
+    "implement": [
+      "Telo",
+      "Kata",
+      "Non",
+      "Ortho",
+      "Latch"
+    ],
+    "implementByPrecedent": [
+      "Telo",
+      "Echo",
+      "Kata",
+      "Non",
+      "Ortho",
+      "Latch"
+    ],
+    "debug": [
+      "Retro",
+      "Non",
+      "Weave",
+      "Ortho",
+      "Latch"
+    ],
+    "refactor": [
+      "Retro",
+      "Ana",
+      "Kata",
+      "Weave",
+      "Non",
+      "Ortho",
+      "Latch"
+    ],
+    "review": [
+      "Telo",
+      "Non",
+      "Ortho",
+      "Latch"
+    ],
+    "preCommit": [
+      "Ortho",
+      "Non",
+      "Weave",
+      "Bind"
+    ]
+  }
+}

@@ -3,7 +3,9 @@
 //   lambda-core status [--session ID] [--cwd DIR]    current condition, gate verdict, missing evidence
 //   lambda-core why    [--session ID] [--cwd DIR]    explain the most recent gate decision
 //   lambda-core replay <events.jsonl> [--json]        fold a recorded event log deterministically
-import { existsSync, readFileSync } from 'node:fs';
+//   lambda-core check-chain "<A → B → C>" [--json]    check a reasoning chain (SPEC §5.6)
+//   lambda-core build-style [--check]                 regenerate output-styles/lambda-core.md from the profile
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   KERNEL_VERSION, PROVENANCE, conditions, explain, fold, gate, primaryLabel,
@@ -11,6 +13,7 @@ import {
 import { loadConfig } from '../lib/runtime/config.mjs';
 import { home, latestSession, loadState } from '../lib/runtime/store.mjs';
 import { snapshot, treeOf } from '../lib/runtime/worktree.mjs';
+import { STYLE_PATH, buildStyle, checkChain, renderCheck } from '../lib/flow/profile.mjs';
 
 const [, , cmd = 'status', ...rest] = process.argv;
 const opt = (name) => {
@@ -66,6 +69,29 @@ function lastDecision(sessionId) {
 }
 
 const cwd = opt('cwd') && usable(opt('cwd')) ? opt('cwd') : process.cwd();
+
+if (cmd === 'check-chain') {
+  const input = rest.filter((a) => a !== '--json').join(' ');
+  const res = checkChain(input);
+  console.log(rest.includes('--json') ? JSON.stringify(res, null, 2) : renderCheck(res));
+  process.exit(res.ok ? 0 : 1);
+}
+
+if (cmd === 'build-style') {
+  const want = buildStyle();
+  if (rest.includes('--check')) {
+    const have = existsSync(STYLE_PATH) ? readFileSync(STYLE_PATH, 'utf8') : '';
+    if (have !== want) {
+      console.error('output-styles/lambda-core.md is out of date. Run: node bin/lambda-core.mjs build-style');
+      process.exit(1);
+    }
+    console.log('output-styles/lambda-core.md is up to date.');
+  } else {
+    writeFileSync(STYLE_PATH, want);
+    console.log(`wrote ${STYLE_PATH}`);
+  }
+  process.exit(0);
+}
 
 if (cmd === 'replay') {
   const file = rest.find((a) => !a.startsWith('--'));

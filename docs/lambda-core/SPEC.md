@@ -1,6 +1,6 @@
 # Lambda Core — specification
 
-**Version** 0.3 (draft; implemented by `lambda-core` 0.3.1) · **Date** 2026-12-09 · **Status** normative for everything it covers. Where this document and [docs/lineage/](../lineage/README.md) disagree, this document wins.
+**Version** 0.4 (draft; `lambda-core` 0.3.1 implements everything except §5.6) · **Date** 2026-12-09 · **Status** normative for everything it covers. Where this document and [docs/lineage/](../lineage/README.md) disagree, this document wins.
 
 Every statement here is tagged with what kind of claim it is:
 
@@ -26,7 +26,7 @@ Lambda Core does not verify the agent's reasoning, and it does not protect every
 
 **What it is not:**
 - A model of the agent's hidden reasoning. Lambda Core never claims to measure what the agent "thinks" [Decision; Brief §2.6].
-- A vocabulary the agent must recite. Self-reported reasoning labels are unfaithful and easy to game [Fact: Turpin 2023; Chen 2025; Baker 2025]. Lambda Core checks events, not narration.
+- A vocabulary the agent must recite. Self-reported reasoning labels are unfaithful and easy to game [Fact: Turpin 2023; Chen 2025; Baker 2025]. Lambda Core checks events, not narration. The reasoning flow (§5.6) gives the agent a chain to *follow*. That chain is guidance: no gate reads it, and it never counts as evidence [Decision, 2026-12-09].
 - A workflow. Lambda Core runs inside whatever delivery workflow a project uses. It ships no lifecycle commands of its own [Decision].
 
 **Why it is distinct from its parents** [Fact, from the 2026-12-09 lineage analysis]:
@@ -60,8 +60,9 @@ Full history is in [docs/lineage/](../lineage/README.md). Summary [Decision]:
 | Provenance tiers (RP) | **Kept** (Principle 6). |
 | Grounded reasoning rules: paradox-lift, four-valued claims, record why an approach failed, no cross-level substitution, no agent audits itself (corpus, via the lineage pack's §4) | **Kept** as skill content. Paradox-lift and four-valued claims drive the `Conflicting` condition. |
 | Three regimes J=0 / S* / ∅ | **Replaced** by observable conditions (§4.2). The thermostat idea survives as the condition → intervention table. |
-| (D, C) plane, λ, λ_eff, commutator matrix, basin percentages | **Rejected.** They are authored, never gate anything in RP, and have no evidence behind them. |
-| 20 Controlled Rupture Operators, H1–H5 grammar, HALIRA | **Experimental module** (§5.6). They are not part of the core and not mandatory. They are promoted only on ablation evidence. |
+| λ, λ_eff, commutator matrix | **Kept as profile data** (§5.6) [Decision, 2026-12-09]. They are the agent's authored identity ("DNA"), computed by the quarry (`formalism.json`) and consumed as is. They are never recomputed, never gate anything, and are labelled `authored` (Principle 6). |
+| (D, C) plane, basin percentages | **Rejected.** State comes from observed conditions (§4.2). |
+| 20 Controlled Rupture Operators, H1–H5 grammar, HALIRA | **Kept as the reasoning flow** (§5.6) [Decision, 2026-12-09]: a guidance layer that gives the agent chains to follow in plain-language instructions. It is guidance, not enforcement. Its benefit is measured by R6. |
 | Hedge-word state detection (CORE) | **Rejected.** "error", "failed" and "cannot" are normal vocabulary for a coding agent, so the signal misfires. |
 | Mode 2 after 2 failed finalisations | **Changed.** Escalation is triggered by an observed `Looping` or `Conflicting` condition that persists after its intervention (§4.3). |
 
@@ -358,10 +359,35 @@ host hooks ──► adapter (claude | cursor) ──► kernel ──► sessio
   - `/lambda-core:why`: explains the last block.
 - **No** commands that let the agent set its own state [Decision].
 
-### 5.6 Experimental module: operators (`lambda-operators`)
-- The 20 Controlled Rupture Operators, the H1–H5 grammar and HALIRA, shipped as an **opt-in skill**, off by default.
-- No gate depends on them.
-- They are evaluated by ablation (§8) and promoted only on measured benefit [Decision; maintainer decision 2].
+### 5.6 Reasoning flow (guidance layer) [Decision, 2026-12-09]
+
+The reasoning flow gives the agent a chain of operators to follow, translated into plain instructions. It **guides**. It does not enforce: no hook blocks on it, and no gate reads it. The finalisation gate (§4.4) is unchanged.
+
+**Profile.** `profiles/default.json` holds the agent's identity. For each of the 20 operators it holds an ID, a class, the authored λ, a plain `do` instruction and a `doneWhen` result. It also holds the H1–H5 rules in plain words, recovery chains for each state, a playbook, and the default chain. The values come from the quarry (formalism v2.0.0 / skeleton v2.1.0, RP `f917249`) and are consumed as is. Operator IDs are internal. The agent reads the instructions.
+
+**Three ways a chain is chosen:**
+
+| Trigger | Chain | Checked at runtime? |
+|---|---|---|
+| A slash command or skill that carries a chain (`/halira`, `/challenge`, …) | Predefined. Its instructions are written in the command. | No. Predefined chains are checked when they are authored (a test). |
+| No command, and the default fits the intent | The **default chain**, `Telo → Kata → Non → Ortho → Latch` | No. |
+| No command, and the default clearly does not fit | **Generated** by the agent from the intent | **Yes**, with `check_chain` |
+
+**Flow for a generated chain:** intent → chain (the agent picks IDs) → `check_chain` verifies it (H1–H5, landing, attack present, λ_eff band) → the agent rethinks if it is flagged, at most twice → chain → instructions (expanded from the profile) → execute → attack → land → report. Predefined chains and the default chain skip straight to execute.
+
+**`check_chain`** is an MCP tool shipped with the plugin. It reads the profile. It returns plain guidance (the rule broken, a legal alternative, the band in words), not bare numbers. The agent never computes λ itself.
+
+**Delivery: system prompt, not hooks** [Decision, 2026-12-09]. The identity (the flow, the default chain expanded to plain steps, the menu, the rules, the report format) ships as a plugin **output style**, `output-styles/lambda-core.md`, with this frontmatter:
+- `force-for-plugin: true`: the style is applied automatically whenever the plugin is enabled. It overrides the user's `outputStyle` setting. If several enabled plugins force a style, the first one loaded wins.
+- `keep-coding-instructions: true`: Claude Code's default software-engineering instructions are kept, so the style only adds to them.
+
+[Fact: code.claude.com/docs/en/output-styles.md, fetched 2026-12-09.]
+
+The style is sent with every request, so the flow doesn't depend on hooks firing, and it doesn't fade in long sessions. The file is static, which keeps the prompt cache stable. It is generated from `profiles/default.json` at build time, and a test keeps the two in sync.
+
+**On by default.** The reasoning flow is active whenever the plugin is enabled, with no configuration needed. To turn it off, disable the plugin. A forced style can't be switched off per project [Decision, 2026-12-09].
+
+**Report.** A turn that ran a chain ends with the chain performed and one evidence line per step that produced something. Only the §6.2 completion-report lines are cross-checked against the log.
 
 ## 6. Runtime
 
@@ -494,7 +520,7 @@ Rules from `AGENTS.md` still apply:
 | D | Lambda Core at `enforce` |
 | E1 | Ablation: gate + loop detection only (no briefings, no skills) |
 | P | Placebo: briefing hooks inject the same amount of neutral text |
-| O | Ablation: D + the experimental operators module |
+| O | Ablation: D + the reasoning flow (§5.6) |
 
 **Tasks.**
 - SWE-bench-Live tasks created after the model's training cutoff (about 210).
@@ -526,7 +552,7 @@ Rules from `AGENTS.md` still apply:
 
 **Promotion rules** [Decision]:
 - If E1 ≈ D, the briefings and skills are removed from the default.
-- If O does not beat D, the operators stay experimental.
+- If O does not beat D, the reasoning flow is revised or turned off by default.
 - If D raises test tampering, the gate is redesigned before any release above `observe`.
 
 ## 9. Research questions
@@ -552,7 +578,7 @@ Rules from `AGENTS.md` still apply:
 | 3 | Evaluation harness + pilot (20–30 tasks, A/D, 2 seeds) | Variance, cost per run and false-claim base rate measured; treatment delivery confirmed on every run |
 | 4 | `advise` / `enforce`, `independent-reviewer`, commit gate; main study | Pre-registered results for R1–R3 published in `docs/lambda-core/results/` |
 | 5 | Cursor / Grok adapter (degraded tier) | Parity table in §7 verified on the current host version |
-| 6 | Operators module ablation (R6) | Promote or keep experimental, according to the §8 rules |
+| 6 | Reasoning flow ablation (R6) | Keep, revise or turn off the reasoning flow, according to the §8 rules |
 
 ### 10.1 Known bypass surfaces (0.3.1) [Fact]
 
