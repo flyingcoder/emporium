@@ -1,6 +1,6 @@
 {
   "name": "lambda-core",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Lambda Core: evaluates observable development activity (edits, commands, host-reported exit statuses, commits) and applies evidence-based controls to completion claims and observed git commits; detects loops and conflicts.",
   "author": {
     "name": "flyingcoder"

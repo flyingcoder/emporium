@@ -13,6 +13,33 @@ It does not verify the agent's reasoning, and it does not protect every commit (
 
 > Upgrading from 0.1.x: the plan-then-build skill, `/review-diff` command, code-reviewer agent and engineering-baseline rule moved to the [`praxis`](../praxis) plugin. Install `praxis@emporium` to keep them.
 
+## Reasoning flow
+
+From 0.4.0, the agent follows a **reasoning chain**: a short sequence of steps, each with a "done when" result ([SPEC §5.6](../../docs/lambda-core/SPEC.md#56-reasoning-flow-guidance-layer-decision-2026-12-09)). The flow is guidance, not enforcement. Nothing blocks on it, and the finalisation gate below is unchanged.
+
+- **On automatically.** The flow ships as the output style `output-styles/lambda-core.md`, which is part of the system prompt. Its `force-for-plugin: true` applies it whenever the plugin is enabled. `keep-coding-instructions: true` keeps Claude Code's default engineering instructions. To turn the flow off, disable the plugin.
+  - It replaces any output style you selected yourself.
+  - If another enabled plugin also forces a style, the first one loaded wins.
+- **How the chain is chosen:**
+  1. A slash command or skill that carries a chain supplies it. `/lambda-core:halira` and `/lambda-core:challenge` are boilerplate, not defined yet.
+  2. Otherwise the agent uses the default chain, `Telo → Kata → Non → Ortho → Latch`.
+  3. If the default doesn't fit, the agent writes its own chain and checks it with the `check_chain` MCP tool. It revises at most twice.
+- **Profile (the agent's identity):** `profiles/default.json` holds the 20 operators with their authored λ, plain `do`/`doneWhen` instructions, the rules, the state chains, the playbook and the default chain. `profiles/default.skeleton.json` holds the commutator magnitudes. Both come from the quarry (formalism v2.0.0, skeleton v2.1.0, RecursivePraxis `f917249`) and are used as-is.
+
+After editing the profile, regenerate the style. A test fails if the style is out of date.
+
+**Defining a command's chain:**
+1. Put operator IDs in the command's `chain:` frontmatter field.
+2. Run `check-chain` on that chain.
+3. Replace the command body with the steps it prints.
+
+The flow test checks that the chain is valid and that the body matches it. An empty `chain:` is reported as "not defined yet".
+
+```bash
+node bin/lambda-core.mjs build-style                     # regenerate output-styles/lambda-core.md
+node bin/lambda-core.mjs check-chain "Retro → Non → Weave → Ortho → Latch"
+```
+
 ## What it observes
 
 | Source (Claude Code hook) | What is recorded | Kind |
@@ -169,6 +196,9 @@ Every internal failure is recorded by kind: `invalid-input`, `invalid-config`, `
 | `/lambda-core:status`, `/lambda-core:why` | ✅ | — |
 | Skills: `completion-report`, `loop-recovery`, `conflict-resolution` | ✅ | ✅ |
 | Agent: `independent-reviewer` | ✅ | ✅ |
+| Output style `lambda-core` (reasoning flow, forced on) | ✅ | — (Cursor has no output styles; an `alwaysApply` rule is planned) |
+| MCP tool `check_chain` (`.mcp.json` / `mcp.json`) | ✅ | ✅ |
+| `/lambda-core:halira`, `/lambda-core:challenge` (boilerplate) | ✅ | ✅ |
 
 ## Data
 
